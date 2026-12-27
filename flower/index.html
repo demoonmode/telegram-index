@@ -51,6 +51,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 <script>
 "use strict";
 // ---------- settings you may want to change ----------
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+const STAGE = CLEAN ? 1640 : 1920;   // height of the layout; without the window it is shorter
+if (CLEAN) { document.getElementById("win").style.display = "none"; document.getElementById("stage").style.height = STAGE + "px"; }
 const TITLE = "для тебя:";      // typed at the top
 const WORD = "для тебя ";       // the text the flower is made of (keep the trailing space)
 const LOOP = 15;                // seconds per cycle
@@ -387,7 +392,7 @@ function frame(t, dt) {
 }
 let quality = 1, fitTimer = 0;
 function place() {                   // cheap: only moves and scales the stage
-  const s = Math.min(innerWidth / 1005, innerHeight / 1920);
+  const s = Math.min(innerWidth / 1005, innerHeight / STAGE);
   document.getElementById("stage").style.transform = `scale(${s}) translate(-50%, -50%)`;
   return Math.max(.3, Math.min(1.5, Math.max(.4, s * (window.devicePixelRatio || 1))) * quality);
 }

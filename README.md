@@ -6,13 +6,15 @@
 |---|---|---|
 | `flower` | цветок «для тебя» | https://t.me/fundownbot/flower |
 | `peony` | пион, реагирует на касания | https://t.me/fundownbot/peony |
-| `heart` | бьющееся сердце «люблю тебя» | ещё нет |
-| `fuck` | кулак, который показывает фак | ещё нет |
-| `cat` | кот, моргает и дёргает ухом | ещё нет |
-| `skull` | ржущий череп | ещё нет |
-| `poop` | весёлая какашка | ещё нет |
+| `heart` | бьющееся сердце «люблю тебя» | https://t.me/fundownbot/heart |
+| `fuck` | кулак, который показывает фак | https://t.me/fundownbot/fuck |
+| `cat` | кот, моргает и дёргает ухом | https://t.me/fundownbot/cat |
+| `skull` | ржущий череп | https://t.me/fundownbot/skull |
+| `poop` | весёлая какашка | https://t.me/fundownbot/poop |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
+
+Без окна с кодом: `.../heart/?clean`, в Telegram `https://t.me/fundownbot/heart?startapp=clean`.
 
 ## Как добавить новую
 

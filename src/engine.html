@@ -40,11 +40,14 @@ const SHAPE = /*SHAPE*/;             // title, word, wind, burst, sway, turn
 const LOOP = 15, BREAK = 10.6;       // seconds per cycle; when the shape falls apart
 const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
 
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+
 // The text can be replaced: ?t=... in a browser, startapp=<base64url of UTF-8> in Telegram
 function ownText() {
   try {
-    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
-    let t = q.get("t"); const s = q.get("tgWebAppStartParam") || h.get("tgWebAppStartParam");
+    let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
     if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
     return Array.from((t || "").replace(/\s+/g, " ").trim()).slice(0, 40).join("");
   } catch (e) { return ""; }
@@ -182,6 +185,7 @@ function layout() {
 }
 
 // ---------- touch: drag turns the shape, a tap sends a wave ----------
+if (CLEAN) { panel.classList.add("hidden"); panel.style.display = "none"; }
 const hand = { on: false, x: 0, y: 0, way: 0, spin: 0, speed: 0, tilt: 0 }, wave = { x: 0, y: 0, at: -99 };
 let clock = 0, tg = null;
 canvas.onpointerdown = e => { Object.assign(hand, { on: true, x: e.clientX, y: e.clientY, way: 0 }); try { canvas.setPointerCapture(e.pointerId); } catch (x) {} };
@@ -192,7 +196,7 @@ canvas.onpointermove = e => {
 };
 canvas.onpointerup = canvas.onpointercancel = e => {
   if (!hand.on) return; hand.on = false; if (e.type !== "pointerup" || hand.way > 9) return;
-  if (panel.classList.contains("hidden") && e.clientY > innerHeight - 90) { panel.classList.remove("hidden"); layout(); return; }
+  if (!CLEAN && panel.classList.contains("hidden") && e.clientY > innerHeight - 90) { panel.classList.remove("hidden"); layout(); return; }
   Object.assign(wave, { x: e.clientX * D, y: e.clientY * D, at: clock }); hand.speed = 0; try { tg.HapticFeedback.impactOccurred("light"); } catch (x) {}
 };
 $("close").onclick = () => { panel.classList.add("hidden"); layout(); };
@@ -210,9 +214,9 @@ function draw(time, dt) {
   const t = time % LOOP, ft = Math.min(t, BREAK), age = t - BREAK;
   const n = Math.min(TITLE.length, Math.floor(Math.max(0, time - .3) / .12)); if (n !== typed) { typed = n; $("typed").textContent = TITLE.slice(0, n).join(""); }
   const blink = time % 1.06 < .6 ? "1" : "0"; if ($("caret").style.opacity !== blink) $("caret").style.opacity = blink;
-  const line = Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.5) * CODE.length));
+  const line = CLEAN ? active : Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.5) * CODE.length));
   if (line !== active) { lines[active]?.classList.remove("on"); lines[line].classList.add("on"); active = line; }
-  const goal = Math.max(0, Math.min((line - 3.6) * 14.5, CODE.length * 14.5 - 119)); scroll += (goal - scroll) * (1 - Math.exp(-dt * 7)); $("code").style.transform = `translateY(${-scroll.toFixed(2)}px)`;
+  if (!CLEAN) { const goal = Math.max(0, Math.min((line - 3.6) * 14.5, CODE.length * 14.5 - 119)); scroll += (goal - scroll) * (1 - Math.exp(-dt * 7)); $("code").style.transform = `translateY(${-scroll.toFixed(2)}px)`; }
   if (!hand.on) { hand.spin += hand.speed * dt * 26; hand.speed *= Math.exp(-dt * 2.4); hand.spin -= Math.sin(hand.spin) * dt * .5; hand.tilt *= Math.exp(-dt * 1.2); }
   const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
   gl.disable(gl.BLEND);

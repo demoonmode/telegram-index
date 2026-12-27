@@ -7,9 +7,9 @@ writeFileSync(new URL("../index.html", import.meta.url), `<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; } body { background: #000; color: #e6e0e3; font: 300 16px/1.4 Inter, "SF Pro Display", Roboto, system-ui, sans-serif; padding: 28px 16px; }
   h1 { font-weight: 300; font-size: 22px; text-align: center; margin-bottom: 24px; }
   main { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; max-width: 1180px; margin: auto; }
-  a { color: inherit; text-decoration: none; background: #0d0e13; border: 1px solid #1c1a22; border-radius: 13px; overflow: hidden; }
-  a:hover, a:focus-visible { border-color: #6d6c75; } img { display: block; width: 100%; aspect-ratio: 16/9; background: #000; } p { padding: 10px 14px 12px; } span { color: #85878e; }
+  a { color: inherit; } div { background: #0d0e13; border: 1px solid #1c1a22; border-radius: 13px; overflow: hidden; }
+  img { display: block; width: 100%; aspect-ratio: 16/9; background: #000; } p { padding: 10px 14px 12px; } span { color: #85878e; } p a { margin-right: 12px; }
 </style></head><body><h1>Фигуры из букв</h1><main>
-${cards.map(([id, name, text]) => `<a href="${id}/"><img src="${id}/app-picture.png" alt="" loading="lazy" width="640" height="360"><p>${name} <span>· ${text}</span></p></a>`).join("\n")}
+${cards.map(([id, name, text]) => `<div><a href="${id}/"><img src="${id}/app-picture.png" alt="${name}" loading="lazy" width="640" height="360"></a><p>${name} <span>· ${text}</span><br><a href="${id}/">с кодом</a><a href="${id}/?clean">без кода</a></p></div>`).join("\n")}
 </main></body></html>
 `);

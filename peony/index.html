@@ -84,13 +84,15 @@ const LETTER_COLORS = [[0.0, 0.0, 0.0], [0.004, 0.001, 0.003], [0.035, 0.005, 0.
 const LIGHT_COLORS = [[0.0, 0.0, 0.0], [0.027, 0.0, 0.011], [0.058, 0.0, 0.023], [0.101, 0.0, 0.043], [0.145, 0.0, 0.064], [0.197, 0.001, 0.087], [0.259, 0.002, 0.115], [0.321, 0.003, 0.143], [0.393, 0.005, 0.177], [0.481, 0.009, 0.22], [0.513, 0.028, 0.258], [0.497, 0.063, 0.29], [0.385, 0.182, 0.303], [0.327, 0.249, 0.31], [0.321, 0.266, 0.31], [0.316, 0.283, 0.31], [0.31, 0.3, 0.31]];
 
 /* ===================== TEXT ===================== */
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
 // Text comes from ?t=... or from the Telegram startapp parameter (base64url of UTF-8)
 function readText() {
   try {
     const q = new URLSearchParams(location.search);
-    const h = new URLSearchParams(location.hash.slice(1));
     let t = q.get('t');
-    const start = q.get('tgWebAppStartParam') || h.get('tgWebAppStartParam');
+    const start = START.replace(/^clean-?/, '');
     if (!t && start) {
       const bin = atob(start.replace(/-/g, '+').replace(/_/g, '/'));
       t = new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
@@ -306,6 +308,7 @@ void main(){
 /* ===================== WEBGL SETUP ===================== */
 const canvas = document.getElementById('c');
 const panel = document.getElementById('panel');
+if (CLEAN) { panel.classList.add('hidden'); panel.style.display = 'none'; }
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
 if (!gl) {
   document.getElementById('typed').textContent = 'Обнови Telegram, чтобы увидеть цветок';
@@ -467,7 +470,7 @@ const release = e => {
   if (!touch.down) return;
   touch.down = false;
   if (e.type === 'pointerup' && touch.moved < 9) {
-    if (panel.classList.contains('hidden') && touch.y > H - 90) {   // tap the bottom to bring the code back
+    if (!CLEAN && panel.classList.contains('hidden') && touch.y > H - 90) {   // tap the bottom to bring the code back
       panel.classList.remove('hidden'); layout(); return;
     }
     wave.x = touch.x; wave.y = touch.y; wave.start = clock; touch.vel = 0; haptic();
