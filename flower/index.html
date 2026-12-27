@@ -13,7 +13,7 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 /* The stage is laid out in the pixels of the original recording and scaled to the screen. */
 #stage { position: absolute; left: 50%; top: 50%; width: 1005px; height: 1920px; transform-origin: 0 0; }
-#flower { position: absolute; left: 0; top: 0; width: 1005px; height: 1920px; }
+#flower { position: absolute; left: 0; top: 320px; width: 1005px; height: 1280px; }
 #title { position: absolute; left: -6px; top: 167px; width: 100%; height: 70px; line-height: 70px; text-align: center;
   font: 300 46px/70px Manrope, sans-serif; letter-spacing: 1.4px; color: #e6e4e5; white-space: pre; }
 #caret { display: inline-block; width: 3px; height: 44px; margin: 0 -14px 0 11px; vertical-align: -9px; background: #f6bccb; }
@@ -132,26 +132,137 @@ const COLORS = Array.from({ length: 256 }, (_, v) => {
   return [r, g, Math.round(Math.min(255, r * .5 + g * .5 + 4 * (g > 200)))];
 });
 
-// ---------- glyph atlas ----------
-const canvas = document.getElementById("flower"), ctx = canvas.getContext("2d");
+// ---------- drawing ----------
+// Every letter is a small picture from one atlas. The letters of a frame are collected in a list and
+// drawn by the GPU with a single call. Without WebGL2 the same list goes to a plain 2D canvas.
+const TOP = 320, HEIGHT = 1280;      // the canvas covers only the part of the stage with the flower
+let canvas = document.getElementById("flower"), gl = null, ctx = null;
 const GLYPHS = [...new Set([...WORD.replace(/ /g, ""), ..."*:+;-=."])];
+const GLYPH_AT = new Map(GLYPHS.map((g, i) => [g, i]));
 const atlas = document.createElement("canvas"), slot = new Int16Array(256).fill(-1);
 let scale = 1, gw = 1, gh = 1;
 function buildAtlas() {
   gw = Math.ceil(CW * scale) + 2; gh = Math.ceil(CH * scale) + 2;
   const used = [1]; for (let r = 1; r < 16; r++) for (let g = 0; g <= r; g++) used.push(r << 4 | g);
-  atlas.width = gw * GLYPHS.length; atlas.height = gh * used.length;
-  const a = atlas.getContext("2d");
+  atlas.width = gw * GLYPHS.length + gh; atlas.height = gh * used.length;
+  const a = atlas.getContext("2d"), sx = gw * GLYPHS.length + gh / 2;
   a.font = `600 ${16.2 * scale}px "JetBrains Mono", Consolas, monospace`;
   a.textAlign = "center"; a.textBaseline = "alphabetic";
   used.forEach((v, l) => {
     slot[v] = l; a.fillStyle = `rgb(${COLORS[v]})`;
     GLYPHS.forEach((g, i) => a.fillText(g, (i + .5) * gw, l * gh + gh / 2 + 5.2 * scale));
+    // the last column is a small round light for flying letters
+    const c = COLORS[v].join(), y = l * gh + gh / 2, q = a.createRadialGradient(sx, y, 0, sx, y, gh / 2 - 1);
+    q.addColorStop(0, `rgba(${c},.8)`); q.addColorStop(.4, `rgba(${c},.38)`); q.addColorStop(1, `rgba(${c},0)`);
+    a.fillStyle = q; a.fillRect(sx - gh / 2, l * gh, gh, gh);
   });
 }
-function putGlyph(ch, v, x, y) {
-  const g = GLYPHS.indexOf(ch); if (g < 0) return;
-  ctx.drawImage(atlas, g * gw, slot[v] * gh, gw, gh, x * scale - gw / 2, y * scale - gh / 2, gw, gh);
+
+const SIZE = 9;                      // x, y, w, h, atlas x, y, w, h, alpha
+const list = new Float32Array((N * 2 + 1) * SIZE);
+let count = 0;
+function add(x, y, w, h, u, v, uw, vh, alpha) {
+  const i = count++ * SIZE;
+  list[i] = x; list[i + 1] = y; list[i + 2] = w; list[i + 3] = h;
+  list[i + 4] = u; list[i + 5] = v; list[i + 6] = uw; list[i + 7] = vh; list[i + 8] = alpha;
+}
+function putGlyph(ch, v, x, y, alpha = 1) {
+  const g = GLYPH_AT.get(ch); if (g === undefined) return;
+  add(x * scale - gw / 2, (y - TOP) * scale - gh / 2, gw, gh, g * gw, slot[v] * gh, gw, gh, alpha);
+}
+function putSpark(v, x, y, d, alpha) {
+  add(x * scale - d / 2, (y - TOP) * scale - d / 2, d, d, GLYPHS.length * gw, slot[v] * gh, gh, gh, alpha);
+}
+
+let screenAt, sheetAt, atlasTex, haloTex, ready = false;
+function initGL() {
+  const make = (type, text) => { const h = gl.createShader(type); gl.shaderSource(h, text); gl.compileShader(h); return h; };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, `#version 300 es
+    layout(location=0) in vec4 box; layout(location=1) in vec4 part; layout(location=2) in float alpha;
+    uniform vec2 screen, sheet; out vec2 uv; out float a;
+    void main() {
+      vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+      uv = (part.xy + part.zw * c) / sheet; a = alpha;
+      vec2 q = (box.xy + box.zw * c) / screen * 2. - 1.;
+      gl_Position = vec4(q.x, -q.y, 0, 1);
+    }`));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, `#version 300 es
+    precision mediump float; precision highp int;
+    in highp vec2 uv; in float a; uniform sampler2D tex; out vec4 color;
+    void main() { color = texture(tex, uv) * a; }`));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false;
+  gl.useProgram(p);
+  screenAt = gl.getUniformLocation(p, "screen"); sheetAt = gl.getUniformLocation(p, "sheet");
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, list.byteLength, gl.DYNAMIC_DRAW);
+  for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); }
+  gl.enable(gl.BLEND); gl.clearColor(0, 0, 0, 1);
+  [atlasTex, haloTex] = [0, 1].map(() => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    return t;
+  });
+  return true;
+}
+function initDrawing() {
+  gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
+  if (gl && initGL()) {
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); ready = false; });
+    canvas.addEventListener("webglcontextrestored", () => { initGL(); fit(true); });
+    return;
+  }
+  if (gl) { const c = canvas.cloneNode(); canvas.replaceWith(c); canvas = c; }   // a canvas keeps its first context type
+  gl = null; ctx = canvas.getContext("2d", { alpha: false });
+}
+function upload() {                  // after a new atlas
+  if (!gl) return;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniform2f(screenAt, canvas.width, canvas.height);
+  gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+}
+function attributes(first) {
+  const at = first * SIZE * 4;
+  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, at);
+  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, SIZE * 4, at + 16);
+  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, SIZE * 4, at + 32);
+}
+let sent = -1;                       // letters already on the GPU; -1 = the list has changed
+function flush(withHalo) {
+  const hx = (X0 - CW / 2) * scale, hy = (Y0 - CH / 2 - TOP) * scale, hw = 100 * CW * scale, hh = 70 * CH * scale;
+  if (!gl) {
+    ctx.globalAlpha = 1; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let n = 0, i = 0; n < count; n++, i += SIZE) {
+      ctx.globalAlpha = list[i + 8];
+      ctx.drawImage(atlas, list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i], list[i + 1], list[i + 2], list[i + 3]);
+    }
+    ctx.globalAlpha = 1;
+    if (withHalo) {
+      haloCtx.putImageData(haloImg, 0, 0); ctx.globalCompositeOperation = "lighten";
+      ctx.drawImage(haloCv, hx, hy, hw, hh); ctx.globalCompositeOperation = "source-over";
+    }
+    return;
+  }
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (sent !== count) {
+    const letters = count; add(hx, hy, hw, hh, 0, 0, 50, 35, 1); count = letters;   // the light goes last
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, list, 0, (letters + 1) * SIZE); sent = letters;
+  }
+  if (count) {
+    gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform2f(sheetAt, atlas.width, atlas.height);
+    attributes(0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  }
+  if (withHalo) {
+    gl.blendEquation(gl.MAX); gl.bindTexture(gl.TEXTURE_2D, haloTex); gl.uniform2f(sheetAt, 50, 35);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 50, 35, 0, gl.RGBA, gl.UNSIGNED_BYTE, haloImg.data);
+    attributes(count); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+  }
 }
 
 // ---------- cells ----------
@@ -165,7 +276,7 @@ const waveAt = x => (.93 - x / COLS) * .72;   // when the wave reaches a column,
 const haloCv = document.createElement("canvas"); haloCv.width = 50; haloCv.height = 35;
 const haloCtx = haloCv.getContext("2d"), haloImg = haloCtx.createImageData(50, 35);
 const HALO_LEVEL = Array.from({ length: 16 }, (_, i) => i * i / 225 * 330);
-function drawHalo(f, gone = -1) {      // blended between two stored frames, so it stays smooth
+function makeHalo(f, gone = -1) {      // blended between two stored frames, so it stays smooth
   const last = halo.length / 1750 - 1, p = Math.min(last, f / 2), a = Math.floor(p), b = Math.min(last, a + 1), m = p - a, d = haloImg.data;
   for (let i = 0; i < 1750; i++) {
     // while the flower falls apart the light goes out from right to left
@@ -174,19 +285,22 @@ function drawHalo(f, gone = -1) {      // blended between two stored frames, so 
     const r = HALO_LEVEL[u >> 4] * (1 - m) + HALO_LEVEL[v >> 4] * m, g = HALO_LEVEL[u & 15] * (1 - m) + HALO_LEVEL[v & 15] * m;
     d[i * 4] = r * k; d[i * 4 + 1] = g * k; d[i * 4 + 2] = (r * .5 + g * .5) * k; d[i * 4 + 3] = 255;
   }
-  haloCtx.putImageData(haloImg, 0, 0);
-  ctx.globalCompositeOperation = "lighten"; ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(haloCv, (X0 - CW / 2) * scale, (Y0 - CH / 2) * scale, 50 * CW * 2 * scale, 35 * CH * 2 * scale);
-  ctx.globalCompositeOperation = "source-over";
 }
+let shown = "";                     // which letters are in the list now
 function drawBloom(t) {
-  const f = Math.min(frames - 1, Math.round((t - FIRST) * FPS)); if (f < 0) return;
-  const tick = Math.floor(t * 8);
-  for (let y = 0, i = f * N; y < ROWS; y++) for (let x = 0; x < COLS; x++, i++) {
-    const v = film[i]; if (!v) continue;
-    putGlyph(charAt(x, y, v, tick), v, X0 + x * CW, Y0 + y * CH);
-  }
-  drawHalo(f);
+  const f = Math.min(frames - 1, Math.round((t - FIRST) * FPS)), tick = Math.floor(t * 8);
+  if (f < 0) { clear(); return; }
+  if (shown !== f + "/" + tick) {    // the letters change 30 times a second, the light every frame
+    shown = f + "/" + tick; count = 0; sent = -1;
+    for (let y = 0, i = f * N; y < ROWS; y++) for (let x = 0; x < COLS; x++, i++) {
+      const v = film[i]; if (v) putGlyph(charAt(x, y, v, tick), v, X0 + x * CW, Y0 + y * CH);
+    }
+  } else if (!gl) return;
+  makeHalo(f); flush(true);
+}
+function clear() {
+  if (shown === "empty") return;
+  shown = "empty"; count = 0; sent = -1; flush(false);
 }
 
 // ---------- particles ----------
@@ -200,19 +314,9 @@ function makeParticles() {
       phase: g * 6.283, vx: (h - .3) * 44, vy: (g - .5) * 52, shine: hash(n + 77) < .42 ? 26 + 14 * h : 0, life: 1.7 * (.45 + .6 * hash(n + 500)) });
   }
 }
-const sparks = new Map();
-function spark(v) {                // small round light behind a flying letter
-  let s = sparks.get(v);
-  if (!s) {
-    s = document.createElement("canvas"); s.width = s.height = 32;
-    const g = s.getContext("2d"), q = g.createRadialGradient(16, 16, 0, 16, 16, 16), c = COLORS[v].join();
-    q.addColorStop(0, `rgba(${c},.8)`); q.addColorStop(.4, `rgba(${c},.38)`); q.addColorStop(1, `rgba(${c},0)`);
-    g.fillStyle = q; g.fillRect(0, 0, 32, 32); sparks.set(v, s);
-  }
-  return s;
-}
 function drawDissolve(t) {
   if (!particles) makeParticles();
+  shown = ""; count = 0; sent = -1;
   for (const p of particles) {
     const tau = t - DISSOLVE - p.start, X = X0 + p.x * CW, Y = Y0 + p.y * CH;
     if (tau <= 0) { putGlyph(p.ch, p.v, X, Y); continue; }
@@ -221,11 +325,12 @@ function drawDissolve(t) {
     const x = X + (p.vx * tau + 30 * tau * tau) * k;
     const y = Y + (p.vy * tau * .5 - 6 * (Math.cos(t * 3 + p.phase) - Math.cos((t - tau) * 3 + p.phase))) * k;
     const a = Math.pow(1 - tau / p.life, 1.5);
-    ctx.globalAlpha = a; putGlyph(p.ch, p.v, x, y);
-    if (p.shine) { const d = p.shine * scale; ctx.drawImage(spark(p.v), x * scale - d / 2, y * scale - d / 2, d, d); }
+    putGlyph(p.ch, p.v, x, y, a);
+    if (p.shine) putSpark(p.v, x, y, p.shine * scale, a);
   }
-  ctx.globalAlpha = 1;
-  if (t - DISSOLVE < 1) drawHalo(frames - 1, t - DISSOLVE);
+  const glow = t - DISSOLVE < 1;
+  if (glow) makeHalo(frames - 1, t - DISSOLVE);
+  flush(glow);
 }
 
 // ---------- title ----------
@@ -233,7 +338,8 @@ const typed = document.getElementById("typed"), caret = document.getElementById(
 function drawTitle(t) {
   const n = Math.max(0, Math.min(TITLE.length, Math.floor((t - .165) / .115)));
   const text = TITLE.slice(0, n); if (typed.textContent !== text) typed.textContent = text;
-  caret.style.visibility = Math.floor((t + .15) / .5) % 2 === 0 ? "visible" : "hidden";
+  const show = Math.floor((t + .15) / .5) % 2 === 0 ? "visible" : "hidden";
+  if (caret.style.visibility !== show) caret.style.visibility = show;
 }
 
 // ---------- code window ----------
@@ -245,7 +351,7 @@ const paint = line => line.replace(/("[^"]*")|(\b[A-Za-z_]\w*)(?=(\()?)|(\d*\.?\
   word ? KEY.test(word) ? `<span class="k">${m}</span>` : call ? `<span class="f">${m}</span>` : m : esc(m));
 const lines = SOURCE.split("\n");
 code.innerHTML = lines.map((l, i) => `<div class="ln"><i>${i + 1}</i>${paint(l)}</div>`).join("");
-let active = -1, scroll = null;
+let active = -1, scroll = null, moved = "";
 const lineAt = t => t < .45 ? 48 : t < 5 ? Math.floor(6.3 + (t - .45) * 2.75) : t < DISSOLVE - .1 ? 20 + Math.floor((t - 5) * 2.3) :
   Math.min(48, Math.floor(37.4 + Math.max(0, t - DISSOLVE) * 2.4));
 function drawCode(t, dt) {
@@ -253,35 +359,55 @@ function drawCode(t, dt) {
   if (n !== active) { if (active > 0) code.children[active - 1].classList.remove("on"); code.children[n - 1].classList.add("on"); active = n; }
   const goal = Math.max(0, Math.min(lines.length * LINE + 14 - VIEW, (n - .5) * LINE - VIEW / 2));
   scroll = scroll === null || dt > .5 ? goal : goal + (scroll - goal) * Math.exp(-dt * 22);
-  code.style.transform = `translateY(${-scroll}px)`;
+  const move = `translateY(${-scroll.toFixed(2)}px)`;
+  if (move !== moved) code.style.transform = moved = move;
 }
 document.getElementById("close").onclick = () => { const w = document.getElementById("win"); w.style.opacity = 0; w.style.pointerEvents = "none"; };
 
 // ---------- main loop ----------
 function frame(t, dt) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (t < DISSOLVE) drawBloom(t); else if (t < DISSOLVE + 3.6) drawDissolve(t); drawTitle(t); drawCode(t, dt);
+  if (ready) { if (t < DISSOLVE) drawBloom(t); else if (t < DISSOLVE + 3.6) drawDissolve(t); else clear(); }
+  drawTitle(t); drawCode(t, dt);
 }
-function resize() {
-  const s = Math.min(innerWidth / 1005, innerHeight / 1920), st = document.getElementById("stage");
-  st.style.transform = `scale(${s}) translate(-50%, -50%)`;
-  scale = Math.min(1.5, Math.max(.4, s * (window.devicePixelRatio || 1)));
-  canvas.width = Math.round(1005 * scale); canvas.height = Math.round(1920 * scale);
-  buildAtlas();
+let quality = 1, fitTimer = 0;
+function place() {                   // cheap: only moves and scales the stage
+  const s = Math.min(innerWidth / 1005, innerHeight / 1920);
+  document.getElementById("stage").style.transform = `scale(${s}) translate(-50%, -50%)`;
+  return Math.max(.3, Math.min(1.5, Math.max(.4, s * (window.devicePixelRatio || 1))) * quality);
+}
+function fit(force) {                // expensive: new canvas size and new letters
+  const next = place();
+  if (!force && ready && Math.abs(next - scale) < .004) return;
+  scale = next; canvas.width = Math.round(1005 * scale); canvas.height = Math.round(HEIGHT * scale);
+  buildAtlas(); upload(); shown = ""; sent = -1; ready = true;
+}
+function resize() {                  // Telegram resizes the page many times while it opens
+  place(); clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => { fit(); if (manual) seek(+location.hash.slice(3)); }, 200);
+}
+// If the device still can't keep up, draw fewer pixels.
+let slowSum = 0, slowCount = 0;
+function watch(ms) {
+  if (ms > 250) { slowSum = slowCount = 0; return; }     // the page was hidden
+  slowSum += ms;
+  if (++slowCount < 45) return;
+  if (slowSum / slowCount > 24 && quality > .55) { quality *= .8; fit(); }
+  slowSum = slowCount = 0;
 }
 let started = 0, last = 0;
 const manual = location.hash.startsWith("#t=");   // #t=5.2 shows a single moment, for tests
 function tick(now) {
   if (!started) started = last = now;
-  const el = (now - started) / 1000;
+  requestAnimationFrame(tick);
+  if (now > last && now - last < 10) return;             // 60 frames are enough on a 120 Hz screen
+  const el = (now - started) / 1000; if (el > 1) watch(now - last);
   document.getElementById("win").style.opacity === "" && el < .5 && (document.getElementById("bar").parentNode.style.filter = `opacity(${Math.min(1, el * 3)})`);
   if (el >= .5) document.getElementById("win").style.filter = "";
   frame(el % LOOP, (now - last) / 1000); last = now;
-  requestAnimationFrame(tick);
 }
 window.seek = (t, dt) => frame(((t % LOOP) + LOOP) % LOOP, dt === undefined ? 1 : dt);
 Promise.all([unpack(), ...['300 46px Manrope', '600 16px "JetBrains Mono"', '400 27px "JetBrains Mono"'].map(f => document.fonts.load(f, "дa").catch(() => {}))]).then(() => {
-  resize(); addEventListener("resize", () => { resize(); if (manual) seek(+location.hash.slice(3)); });
+  initDrawing(); fit(); addEventListener("resize", resize);
   window.ready = true;
   if (manual) seek(+location.hash.slice(3)); else requestAnimationFrame(tick);
 });
