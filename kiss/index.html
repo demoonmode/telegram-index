@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#000">
 <title>чмок</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name> or go-<name>-clean
+// One Telegram app can open any page: startapp=go-<name>[-clean][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?$/.exec(RAW);
+var GO = /^go-([a-z]+)(-clean)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !["heart","fuck","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "kiss") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
@@ -48,19 +48,22 @@ const LOOP = 15, BREAK = 10.6;       // seconds per cycle; when the shape falls 
 const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
 
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
-const START = GO ? (GO[2] ? "clean" : "") : RAW;
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[3] || "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
 
-// The text can be replaced: ?t=... in a browser, startapp=<base64url of UTF-8> in Telegram
+// The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
+// The first line is the title, the second is the word on the shape; a single line is used for both.
 function ownText() {
   try {
     let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
     if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
-    return Array.from((t || "").replace(/\s+/g, " ").trim()).slice(0, 40).join("");
-  } catch (e) { return ""; }
+    const [title, word = title] = (t || "").split("\n").concat(new URLSearchParams(location.search).get("w") ?? []).map(x => Array.from(x.replace(/\s+/g, " ").trim()).slice(0, 40).join(""));
+    return [title, word];
+  } catch (e) { return ["", ""]; }
 }
-const OWN = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
-const WORD = Array.from((OWN || SHAPE.word).toLowerCase() + " "), SIGNS = [".", ":", "*"];   // signs fill the spaces
+const [OWN, OWNWORD] = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
+const SAYS = SHAPE.says && SHAPE.says.map(([at, till, text], i, all) => [at, till, OWN && i === all.length - 1 ? OWN : text]);   // lines that replace each other; the last one can be your own
+const WORD = Array.from((!SAYS && OWNWORD || SHAPE.word).toLowerCase() + " "), SIGNS = [".", ":", "*"];   // signs fill the spaces
 const GLYPHS = WORD.map(c => c === " " ? "*" : c).concat(SIGNS);
 document.title = OWN || SHAPE.title;
 
@@ -261,13 +264,20 @@ if __name__ == "__main__":
     main()`.replace("%TITLE%", () => JSON.stringify(TITLE.join(""))).replace("%WORD%", () => JSON.stringify(WORD.join(""))).split("\n");
 const RE = /("(?:[^"\\]|\\.)*")|(#.*)|\b(import|from|def|return|for|in|if|else|while|not|and|or|True|False|class)\b|([A-Za-z_]\w*)(?=\()|(\b\d*\.?\d+\b)/g;
 $("code").innerHTML = CODE.map((l, i) => { let o = "", at = 0; for (const m of l.matchAll(RE)) { o += esc(l.slice(at, m.index)) + `<span class="${m[1] || m[2] ? "s" : m[3] ? "k" : m[4] ? "f" : "n"}">${esc(m[0])}</span>`; at = m.index + m[0].length; } return `<div class="ln"><b>${i + 1}</b>${o + esc(l.slice(at))}</div>`; }).join("");
-const lines = [...$("code").children]; let active = -1, scroll = 0, typed = -1;
+const lines = [...$("code").children]; let active = -1, scroll = 0, typed = -1, said = -1;
 
 // ---------- frame ----------
 function draw(time, dt) {
   if (!shape) return;
   const t = time % LOOP, ft = Math.min(t, BREAK), age = t - BREAK;
-  const n = Math.min(TITLE.length, Math.floor(Math.max(0, time - .3) / .12)); if (n !== typed) { typed = n; $("typed").textContent = TITLE.slice(0, n).join(""); }
+  if (SAYS) {
+    let i = 0; while (SAYS[i + 1] && SAYS[i + 1][0] <= t) i++;
+    const [at, till, text] = SAYS[i], done = Math.max(0, Math.min(1, (t - at) / (till - at)));
+    const now = Array.from(text.replace("%", Math.floor(done * 100) + "%")).slice(0, Math.max(0, Math.floor((t - at) / .045))).join("");
+    if (now !== typed) { typed = now; $("typed").textContent = now; }
+    if (i !== said) { said = i; try { tg.HapticFeedback.notificationOccurred(i === SAYS.length - 1 ? "success" : "warning"); } catch (x) {} }
+  }
+  const n = SAYS ? typed : Math.min(TITLE.length, Math.floor(Math.max(0, time - .3) / .12)); if (n !== typed) { typed = n; $("typed").textContent = TITLE.slice(0, n).join(""); }
   const blink = time % 1.06 < .6 ? "1" : "0"; if ($("caret").style.opacity !== blink) $("caret").style.opacity = blink;
   const line = CLEAN ? active : Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.5) * CODE.length));
   if (line !== active) { lines[active]?.classList.remove("on"); lines[line].classList.add("on"); active = line; }

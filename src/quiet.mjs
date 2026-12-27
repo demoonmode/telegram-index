@@ -4,8 +4,8 @@ float flat2(vec2 p) { p.x = abs(p.x); if (p.x + p.y > 1.) return length(p - vec2
   vec2 a = p - vec2(0., 1.), b = p - .5 * max(p.x + p.y, 0.); return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y); }
 float heart(vec3 p, float s, float thin) { p /= s; p.y += .56; return (length(vec2(max(flat2(p.xy) + .3, 0.), p.z * thin)) - .3) * s / max(thin, 1.); }
 `;
-const page = (title, word, move, glsl, code) => ({ title, word, wind: [.6, -.3], burst: 0, sway: .3, turn: 1, soft: 1, ...move, glsl, code });
-const code = (body, loop) => `from screen import Screen, ease
+export const page = (title, word, move, glsl, code) => ({ title, word, wind: [.6, -.3], burst: 0, sway: .3, turn: 1, soft: 1, ...move, glsl, code });
+export const code = (body, loop) => `from screen import Screen, ease
 
 WORD = %WORD%
 
