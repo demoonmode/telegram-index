@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 const cards = [["heart", "Сердце", "люблю тебя"], ["flower", "Цветок", "для тебя"], ["peony", "Пион", "для тебя"], ["fuck", "Фак", "пошёл ты"], ["cat", "Кот", "ты котик"], ["skull", "Череп", "ахаха"], ["poop", "Какашка", "это ты"],
   ["letter", "Письмо", "ты мне нравишься"], ["butterfly", "Бабочка", "бабочки в животе"], ["forever", "Бесконечность", "навсегда"], ["kiss", "Призраки", "целую"],
-  ["bear", "Мишка", "обними меня"], ["moon", "Луна", "сладких снов"], ["duck", "Утка", "кря кря"], ["pizza", "Пицца", "го жрать"]];
+  ["bear", "Мишка", "обними меня"], ["moon", "Луна", "сладких снов"], ["duck", "Утка", "кря кря"], ["pizza", "Пицца", "го жрать"], ["ring", "Колечко", "будь со мной"]];
 writeFileSync(new URL("../index.html", import.meta.url), `<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000"><title>Фигуры из букв</title>
 <style>

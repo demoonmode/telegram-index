@@ -217,4 +217,33 @@ def scene(t):
 
 def share(bro):
     return "самый маленький кусок"`, `hungry`)),
+  ring: page("выходи за меня", "будь со мной", { wind: [.3, -.8], sway: .5, turn: .9 }, `
+float star(vec3 p, float s) { p = abs(p); vec2 q = p.xy; float d = min(q.x + q.y * 3.2, q.x * 3.2 + q.y) / 3.35 - s * .32; return max(d, p.z - .04) * .8; }
+float drop() { float x = clamp((T - 1.7) / .7, 0., 1.); return 1.3 * (1. - x * x) + .09 * sin(3.1416 * clamp((T - 2.4) / .35, 0., 1.)); }
+float gem(vec3 p) { vec2 h = abs(p.xz); float o = max(max(h.x, h.y), (h.x + h.y) * .7071);
+  return max(max((o * .46 - (p.y + .46) * .48) / .665, ((o - .48) * .17 + p.y * .17) / .24), p.y - .17); }
+vec2 map(vec3 p) {
+  vec3 a = p - vec3(0., -.45, 0.); float band = length(vec2(length(a.xy) - .46, a.z * .62)) - .078; vec2 r = vec2(band * .8, 1.);
+  vec3 s = vec3(abs(p.x), p.y, abs(p.z)); r = near(r, vec2(min(stick(s, vec3(.04, .0, .03), vec3(.3, .4, .22), .04, .03), ball(s - vec3(.31, .42, .23), vec3(.045))), 1.));
+  r = near(r, vec2(gem(p - vec3(0., .43 + drop(), 0.)) * .9, 2.)); float on = smoothstep(2.4, 2.9, T);
+  r = near(r, vec2(star(p - vec3(.74, .78, .1), on * (.24 + .07 * sin(T * 3.1))), 3.)); r = near(r, vec2(star(p - vec3(-.76, .28, .1), on * (.17 + .06 * sin(T * 3.9 + 2.))), 3.));
+  return near(r, vec2(star(p - vec3(-.62, .86, .1), on * (.13 + .05 * sin(T * 4.7 + 4.))), 3.)); }
+vec3 paint(float m, vec3 p) { if (m > 2.5) return vec3(1., .95, .8); if (m < 1.5) return mix(vec3(.95, .66, .22), vec3(1., .82, .5), smoothstep(.5, 1., sin(atan(p.y + .45, p.x) * 2. + T * 1.3)));
+  p.y -= .43 + drop(); float f = floor(atan(p.z, p.x) * 8. / 6.2832 + .5), up = step(0., p.y), k = .5 + .5 * sin(f * 2.4 + up * 1.7 + T * 2.6);
+  if (p.y > .155) return vec3(.9, .98, 1.); if (abs(p.y) < .022) return vec3(1.5, 1.8, 2.); return up > .5 ? mix(vec3(.35, .7, 1.1), vec3(1.1, 1.25, 1.3), k) : mix(vec3(.5, 1.1, 2.), vec3(2.6, 3., 3.2), k * k); }`,
+    code(`QUESTION = "?"
+
+def ask(you):
+    ring = Ring(gold=True)
+    ring.stone = Diamond(facets=16)
+    ring.stone.land(at=2.4)  # like my heart
+    return ring
+
+def scene(t):
+    ring = ask(you)
+    ring.stone.shine(wave(t * 2.6))
+    return ring.turn(.5 * wave(t * .9))
+
+def answer():
+    return "да"  # no other options`, `answer() != "да"`)),
 };

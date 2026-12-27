@@ -19,6 +19,7 @@
 | `moon` | спящая луна в колпаке | https://t.me/fundownbot/letter?startapp=go-moon |
 | `duck` | утка в тёмных очках | https://t.me/fundownbot/letter?startapp=go-duck |
 | `pizza` | пицца, которую кусают | https://t.me/fundownbot/letter?startapp=go-pizza |
+| `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
