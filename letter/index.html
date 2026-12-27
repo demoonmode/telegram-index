@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#000">
 <title>тебе письмо</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-t<base64url of "title\nword">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+var GO = /^go-([a-z]+)(-clean)?(?:-s(\d{2,3}))?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !["heart","fuck","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "letter") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
@@ -48,8 +48,11 @@ const BREAK = 10.6;                  // when the shape falls apart, seconds from
 const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
 
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
-const START = GO ? (GO[2] ? "clean-" : "") + (GO[3] || "") : RAW;
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[4] || "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-<name>-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[3] ? GO[3] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
 
 // The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
 // Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
@@ -340,7 +343,7 @@ function draw(time, dt) {
 let timer, last = 0, slow = 0, count = 0;
 addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(layout, 120); });
 function loop(now) {
-  const ms = now - (last || now), dt = Math.min(.05, ms / 1000); last = now; clock += dt;
+  const ms = now - (last || now), step = Math.min(.25, ms / 1000), dt = Math.min(.05, step); last = now; clock += step * SPEED;   // a slow phone skips frames, the time goes on
   if (ms < 200 && clock > 1) { slow += ms; if (++count === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = count = 0; } }   // weak phone: fewer pixels
   if (!window.still) draw(clock, dt); requestAnimationFrame(loop);
 }
