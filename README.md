@@ -5,7 +5,7 @@
 | Папка | Что это | В Telegram |
 |---|---|---|
 | `flower` | цветок из букв «для тебя» | https://t.me/fundownbot/flower |
-| `peony` | пион из букв, реагирует на касания | ещё не создано в BotFather |
+| `peony` | пион из букв, реагирует на касания | https://t.me/fundownbot/peony |
 
 ## Как добавить новую
 
