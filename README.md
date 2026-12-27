@@ -1,15 +1,21 @@
 # telegram-index
 
-Страницы для мини-приложений Telegram. Каждая страница лежит в своей папке.
+Страницы для мини-приложений Telegram: фигуры, собранные из букв. Все сразу: https://demoonmode.github.io/telegram-index/
 
 | Папка | Что это | В Telegram |
 |---|---|---|
-| `flower` | цветок из букв «для тебя» | https://t.me/fundownbot/flower |
-| `peony` | пион из букв, реагирует на касания | https://t.me/fundownbot/peony |
+| `flower` | цветок «для тебя» | https://t.me/fundownbot/flower |
+| `peony` | пион, реагирует на касания | https://t.me/fundownbot/peony |
+| `heart` | бьющееся сердце «люблю тебя» | ещё нет |
+| `fuck` | кулак, который показывает фак | ещё нет |
+| `cat` | кот, моргает и дёргает ухом | ещё нет |
+| `skull` | ржущий череп | ещё нет |
+| `poop` | весёлая какашка | ещё нет |
+
+Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
 ## Как добавить новую
 
-1. Создать папку, например `heart`, и положить в неё `index.html` и `app-picture.png` (640x360).
-2. Адрес страницы: `https://demoonmode.github.io/telegram-index/heart/`.
-3. В @BotFather: `/newapp`, выбрать бота, указать этот адрес и короткое имя `heart`.
-4. В боте: `/button`, вставить ссылку `https://t.me/fundownbot/heart`.
+1. Описать фигуру в `src/shapes.mjs` и запустить `node src/build.mjs`, либо положить готовый `index.html` в свою папку.
+2. Добавить `app-picture.png` (640x360) и карточку в `src/gallery.mjs`, запустить `node src/gallery.mjs`.
+3. В @BotFather: `/newapp`, выбрать бота, указать `https://demoonmode.github.io/telegram-index/<папка>/` и короткое имя.
