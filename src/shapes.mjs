@@ -1,53 +1,6 @@
 // Every page: texts, how it moves, a 3D shape (map: distance + material) and its colors (paint).
 // The shape fits into -1.05..1.05, y goes up, z looks at the viewer. T is the time in seconds.
 export default {
-  heart: {
-    title: "люблю тебя", word: "люблю тебя", wind: [0, -1], burst: 0, sway: .55, turn: .9,
-    glsl: `
-float flat2(vec2 p) { p.x = abs(p.x); if (p.x + p.y > 1.) return length(p - vec2(.25, .75)) - .35355;
-  return sqrt(min(dot(p - vec2(0., 1.), p - vec2(0., 1.)), dot(p - .5 * max(p.x + p.y, 0.), p - .5 * max(p.x + p.y, 0.)))) * sign(p.x - p.y); }
-float heart(vec3 p, float s) { p /= s; p.y += .56; return (length(vec2(max(flat2(p.xy) + .43, 0.), p.z * .95)) - .43) * s * .9; }
-vec2 map(vec3 p) {
-  float q = fract(T * 1.05), beat = 1. + .075 * exp(-pow((q - .12) * 13., 2.)) + .045 * exp(-pow((q - .34) * 13., 2.));
-  vec2 d = vec2(heart(p, 1.38 * beat), 1.);
-  for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708 + T * .7; vec3 k = p - vec3(cos(a) * .86, -.2 + .62 * sin(a * 2. + float(i) * 1.3), sin(a) * .95); k.xy *= rot(.3 * sin(T * 2. + a)); d = near(d, vec2(heart(k, .29), 2.)); }
-  return d; }
-vec3 paint(float m, vec3 p) { return m < 1.5 ? vec3(1., .07, .25) : vec3(1., .55, .78); }`,
-    code: `import math
-from screen import Screen, ease
-
-WORD = %WORD%
-BEAT = 63  # bpm, when you are near
-
-def heart(x, y):
-    x = abs(x)
-    if x + y > 1:
-        return math.hypot(x - .25, y - .75) - .354
-    return edge(x, y)
-
-def pulse(t):
-    q = t * BEAT / 60 % 1
-    return 1 + .075 * bump(q, .12) + .045 * bump(q, .34)
-
-def render(screen, t):
-    size = 1.42 * pulse(t)
-    for x, y in screen.cells():
-        depth = inflate(heart(x / size, y / size))
-        if depth > 0:
-            ch = WORD[(x + y * 3) % len(WORD)]
-            screen.put(x, y, ch, red(depth))
-    for i in range(5):
-        screen.orbit(small_heart, i, t * .7)
-
-def main():
-    screen = Screen(title=%TITLE%)
-    while love:  # endless loop
-        render(screen, screen.time)
-        screen.flip(fps=60)
-
-if __name__ == "__main__":
-    main()`,
-  },
   fuck: {
     title: "для тебя", word: "пошёл ты", wind: [0, .25], burst: 1.1, sway: .42, turn: 1.5,
     glsl: `

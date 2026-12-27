@@ -6,9 +6,11 @@ import quiet from "./quiet.mjs";
 let drafts = {}; try { drafts = (await import("./drafts.mjs")).default; } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }   // local only
 const shapes = { ...bright, ...quiet, ...drafts };
 const here = new URL(".", import.meta.url), engine = readFileSync(new URL("engine.html", here), "utf8");
+const PAGES = JSON.stringify(["heart", ...Object.keys({ ...bright, ...quiet })]);
+writeFileSync(new URL("../heart/index.html", here), readFileSync(new URL("heart.html", here), "utf8").replace("/*PAGES*/", () => PAGES));   // the heart has its own engine
 for (const [name, s] of Object.entries(shapes)) {
   const { title, word, wind, burst, sway, turn, soft, says } = s;
-  const parts = { "/*TITLE*/": title, "/*NAME*/": name, "/*PAGES*/": JSON.stringify(Object.keys({ ...bright, ...quiet })), "/*SHAPE*/": JSON.stringify({ title, word, wind, burst, sway, turn, soft, says }), "/*MAP*/": s.glsl.trim(), "/*CODE*/": s.code };
+  const parts = { "/*TITLE*/": title, "/*NAME*/": name, "/*PAGES*/": PAGES, "/*SHAPE*/": JSON.stringify({ title, word, wind, burst, sway, turn, soft, says }), "/*MAP*/": s.glsl.trim(), "/*CODE*/": s.code };
   let page = engine;
   for (const [mark, text] of Object.entries(parts)) { if (!page.includes(mark)) throw new Error(mark); page = page.replaceAll(mark, () => text); }
   mkdirSync(new URL(`../${name}/`, here), { recursive: true }); writeFileSync(new URL(`../${name}/index.html`, here), page);
