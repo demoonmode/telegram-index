@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Букет</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-s<speed, %>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-s(\d{2,3}))?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "bouquet") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+html,body{margin:0;height:100%;background:#050505;overflow:hidden}
+#box{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#hint{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#e9e9e9;font:18px "Segoe UI",Roboto,sans-serif;cursor:pointer}
+#hint.on{display:flex}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="gl"></canvas><canvas id="txt"></canvas></div>
+<div id="hint">Нажми, чтобы начать</div>
+<script>
+'use strict';
+// The label above the code window when the link carries no text
+const LABEL = 'для тебя';
+const QUERY = new URLSearchParams(location.search);
+// No code window: ?clean in a browser, startapp=clean (or go-bouquet-clean) in Telegram
+const START = GO ? (GO[2] ? 'clean-' : '') + (GO[4] || '') : RAW;
+const CLEAN = QUERY.has('clean') || /^clean(-|$)/.test(START);
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-bouquet-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[3] ? GO[3] / 100 : +QUERY.get('speed')) || 1));
+// Own text: ?t=title&w=word&n=name in a browser, base64url of "title\nword\nname" in Telegram.
+// The word is written in every letter cell, the cells of the bouquet gather into the name. A single line is both title and word.
+function ownText() {
+  try {
+    let t = QUERY.get('t'); const s = START.replace(/^clean-?/, '');
+    if (!t && s) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1] ?? lines[0], 40), clean(QUERY.get('n') ?? lines[2], 24)];
+  } catch (e) { return ['', '', '']; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), TITLE = OWN || LABEL;
+if (OWN) document.title = OWN;
+// Numbers of the scene: places of the flowers, freckles, dew, camera and butterfly keys
+const DATA = {"leaves":[[0.3788,0.3627,0.8514,-0.9233,0.0849,0.3746,-0.0636,0.928,-0.367,0.9636,0.1329,0.0998],[0.9412,0.3123,0.1292,-0.0801,-0.1653,0.983,-0.3283,0.9355,0.1306,0.9682,0.1633,-0.0457],[0.8509,0.5031,-0.1512,0.2596,-0.1524,0.9536,-0.4567,0.8507,0.2603,1.211,0.1436,0.0791],[0.4628,0.3891,-0.7965,0.884,-0.2697,0.3818,0.0662,0.8808,0.4688,1.0449,0.1389,0.0397],[-0.4206,0.4287,-0.7996,0.8833,0.3945,-0.2531,-0.207,0.8127,0.5446,1.23,0.1351,0.069],[-0.6458,0.0936,-0.7577,0.7633,0.0996,-0.6383,-0.0157,0.9906,0.1358,1.2309,0.1634,-0.052],[-0.9575,0.2428,-0.1557,0.237,0.3547,-0.9044,0.1644,0.9029,0.3972,1.1577,0.1681,-0.0247],[-0.8824,0.4472,0.1461,-0.1144,0.0974,-0.9887,0.4564,0.8891,0.0348,1.1894,0.1528,0.0427],[-0.4326,0.1438,0.89,-0.8888,0.0973,-0.4478,0.151,0.9848,-0.0857,1.116,0.1588,0.0917]],"roses":[[-0.8617,0.4875,-0.1411,-0.0895,-0.4197,-0.9032,-0.8617,0.4875,-0.1411,0.4995,0.7656,-0.4053,1],[-0.3678,0.3199,-0.8732,-0.7964,0.3765,0.4733,-0.3678,0.3199,-0.8732,-0.4801,-0.8694,-0.1163,0],[0.6938,0.1259,0.7091,-0.256,-0.8772,0.4062,0.6938,0.1259,0.7091,-0.6731,0.4634,0.5764,0],[-0.1766,0.6498,0.7393,0.2316,-0.7026,0.6729,-0.1766,0.6498,0.7393,-0.9566,-0.2901,0.0264,0],[-0.5686,0.6933,-0.4428,-0.7949,-0.6017,0.0785,-0.5686,0.6933,-0.4428,0.212,-0.3966,-0.8932,0],[0.7798,0.5671,0.265,0.5273,-0.3669,-0.7664,0.7798,0.5671,0.265,0.3375,-0.7374,0.5851,0],[0.2925,0.9561,-0.0155,-0.4503,0.152,0.8798,0.2925,0.9561,-0.0155,-0.8436,0.2504,-0.4751,0],[0.2976,0.5192,0.8011,-0.9545,0.1449,0.2607,0.2976,0.5192,0.8011,-0.0193,0.8423,-0.5387,1],[-0.148,0.7616,-0.631,0.9633,-0.0335,-0.2663,-0.148,0.7616,-0.631,0.2239,0.6472,0.7287,1],[0.9671,0.0037,-0.2543,-0.1975,-0.6191,-0.76,0.9671,0.0037,-0.2543,0.1603,-0.7853,0.5981,0],[0.4965,-0.045,-0.8669,0.1336,-0.9828,0.1275,0.4965,-0.045,-0.8669,0.8577,0.1791,0.482,0],[0.3002,0.6737,-0.6752,-0.7589,-0.2602,-0.597,0.3002,0.6737,-0.6752,0.5779,-0.6917,-0.4332,0],[-0.991,0.0121,-0.1331,-0.0563,-0.9412,0.3333,-0.991,0.0121,-0.1331,0.1212,-0.3378,-0.9334,1],[-0.0878,0.0101,0.9961,0.8966,0.4365,0.0746,-0.0878,0.0101,0.9961,0.434,-0.8997,0.0474,1],[0.9647,0.1353,0.2258,-0.2101,-0.1211,0.9702,0.9647,0.1353,0.2258,-0.1586,0.9834,0.0884,0],[-0.6909,0.7011,0.1763,0.4658,0.6183,-0.633,-0.6909,0.7011,0.1763,0.5528,0.3553,0.7538,0],[-0.921,-0.0041,0.3896,-0.1999,-0.8533,-0.4816,-0.921,-0.0041,0.3896,-0.3344,0.5214,-0.785,0],[-0.5245,0.3492,0.7765,-0.7832,-0.5556,-0.2791,-0.5245,0.3492,0.7765,-0.334,0.7546,-0.5649,0],[-0.0254,0.9614,0.2741,0.0859,-0.2711,0.9587,-0.0254,0.9614,0.2741,-0.996,-0.0479,0.0757,0],[0.8653,0.4587,-0.2019,-0.3335,0.8278,0.4512,0.8653,0.4587,-0.2019,-0.3741,0.3231,-0.8693,0],[-0.8497,-0.0332,-0.5262,-0.5251,-0.0359,0.8503,-0.8497,-0.0332,-0.5262,0.0471,-0.9988,-0.0131,0],[-0.1451,0.9662,-0.213,-0.5606,-0.2576,-0.787,-0.1451,0.9662,-0.213,0.8153,-0.0052,-0.5791,1],[-0.0415,0.0091,-0.9991,-0.2899,-0.9571,0.0033,-0.0415,0.0091,-0.9991,0.9562,-0.2897,-0.0424,1],[0.6214,0.339,-0.7064,0.0656,-0.9209,-0.3843,0.6214,0.339,-0.7064,0.7808,-0.1924,0.5945,1],[0.549,0.7627,-0.3419,-0.8238,0.4244,-0.3759,0.549,0.7627,-0.3419,0.1416,-0.488,-0.8613,0],[0.3393,0.0295,0.9402,-0.6208,-0.7439,0.2474,0.3393,0.0295,0.9402,-0.7067,0.6676,0.2341,1],[-0.6599,-0.0445,0.7501,-0.3448,0.9048,-0.2497,-0.6599,-0.0445,0.7501,0.6676,0.4234,0.6124,0]],"lilies":[[0.2481,0.869,0.4281,-0.944,0.1175,0.3085,0.2481,0.869,0.4281,-0.2177,0.4807,-0.8494,0.9635,0.97],[0.2737,0.8673,-0.4158,0.8592,-0.4148,-0.2995,0.2737,0.8673,-0.4158,0.4322,0.2753,0.8587,0.9557,0.991],[-0.4639,0.8858,-0.008,-0.6375,-0.3401,-0.6914,-0.4639,0.8858,-0.008,0.6152,0.3156,-0.7225,1.0435,0.998],[-0.0432,0.3121,0.9491,-0.7142,-0.6739,0.1892,-0.0432,0.3121,0.9491,-0.6986,0.6696,-0.252,0.951,0.951],[0.8276,0.3052,0.4711,0.4722,0.075,-0.8783,0.8276,0.3052,0.4711,0.3034,-0.9493,0.082,1.0577,0.957],[0.8271,0.3021,-0.474,0.1399,0.7061,0.6942,0.8271,0.3021,-0.474,-0.5444,0.6404,-0.5417,1.041,0.998],[-0.0378,0.3489,-0.9364,0.4699,0.8332,0.2914,-0.0378,0.3489,-0.9364,-0.8819,0.429,0.1954,1.0364,0.984],[-0.8189,0.294,-0.4929,0.0276,-0.8377,-0.5454,-0.8189,0.294,-0.4929,0.5732,0.4603,-0.6779,0.9553,1.0],[-0.7973,0.2955,0.5263,-0.0118,0.8642,-0.503,-0.7973,0.2955,0.5263,0.6035,0.4072,0.6855,0.9728,0.951]],"petals":[[5.442,0.678,0.481,0.633,0.688,0.595,0.658,-0.658,0.04,0.033,0.024,0.03,0.02],[5.474,0.83,0.568,0.436,0.404,-0.214,0.547,0.073,-0.685,0.032,0.031,0.017,0.03],[1.146,0.581,0.786,0.678,0.53,0.347,0.255,-0.09,0.303,0.019,0.024,0.03,0.03],[4.73,0.853,0.446,0.424,0.519,0.539,-0.063,-0.184,-0.197,0.022,0.026,0.023,0.019],[4.627,0.631,0.454,0.497,0.862,0.081,0.743,0.316,-0.164,0.031,0.028,0.021,0.021],[2.168,0.458,0.545,0.378,0.567,0.331,-0.208,-0.065,-0.27,0.019,0.031,0.027,0.029],[3.294,0.551,0.843,0.36,0.857,0.459,-0.036,0.041,-0.33,0.025,0.029,0.028,0.026],[0.844,0.591,0.743,0.68,0.883,0.54,0.389,-0.234,0.736,0.019,0.027,0.025,0.017],[5.138,0.691,0.574,0.775,0.691,0.248,-0.335,-0.115,-0.486,0.024,0.02,0.024,0.024],[5.846,0.698,0.843,0.423,0.634,-0.423,0.108,-0.313,0.13,0.027,0.03,0.028,0.025],[4.05,0.754,0.817,0.509,0.839,0.584,0.607,-0.167,0.65,0.029,0.025,0.028,0.031],[0.031,0.827,0.487,0.685,0.762,-0.504,0.176,-0.105,0.454,0.031,0.026,0.019,0.02],[0.794,0.849,0.436,0.578,0.369,0.68,-0.07,-0.268,-0.622,0.034,0.021,0.023,0.03],[1.698,0.553,0.411,0.515,0.467,0.544,0.0,-0.154,-0.142,0.031,0.025,0.024,0.03],[5.12,0.472,0.755,0.614,0.576,0.415,-0.418,-0.539,0.315,0.025,0.027,0.02,0.03],[1.385,0.347,0.797,0.702,0.752,-0.311,-0.299,-0.463,0.187,0.023,0.023,0.018,0.016],[1.875,0.531,0.597,0.37,0.878,-0.045,0.253,0.4,-0.029,0.017,0.017,0.019,0.029],[3.864,0.439,0.494,0.466,0.859,0.619,-0.306,-0.475,-0.306,0.028,0.022,0.026,0.034],[3.605,0.539,0.898,0.581,0.575,0.201,-0.389,0.222,-0.655,0.023,0.029,0.03,0.027],[1.212,0.402,0.539,0.532,0.522,0.034,0.506,0.496,-0.664,0.03,0.029,0.018,0.027],[0.34,0.796,0.526,0.837,0.452,0.094,0.067,-0.204,0.54,0.032,0.019,0.024,0.032],[3.052,0.443,0.706,0.612,0.61,-0.361,0.746,0.377,-0.143,0.031,0.031,0.021,0.017],[5.149,0.784,0.729,0.484,0.48,0.475,0.048,-0.546,0.214,0.03,0.033,0.021,0.02],[3.834,0.86,0.463,0.598,0.703,-0.574,-0.43,-0.342,0.399,0.031,0.025,0.017,0.019],[2.697,0.72,0.527,0.384,0.859,0.098,0.439,0.737,-0.434,0.019,0.019,0.026,0.021],[1.903,0.453,0.837,0.397,0.666,-0.745,-0.023,0.514,0.014,0.024,0.026,0.018,0.029],[3.999,0.876,0.66,0.468,0.347,0.252,0.702,0.044,-0.074,0.021,0.032,0.025,0.016],[2.286,0.579,0.346,0.679,0.363,-0.28,0.087,-0.354,-0.545,0.021,0.018,0.029,0.019],[5.629,0.793,0.348,0.723,0.814,-0.594,-0.649,0.591,0.465,0.024,0.019,0.031,0.024],[4.34,0.669,0.344,0.432,0.849,0.384,-0.532,0.244,-0.603,0.023,0.033,0.019,0.031],[5.719,0.541,0.469,0.596,0.81,-0.414,-0.734,0.033,-0.579,0.026,0.031,0.025,0.021],[6.152,0.668,0.577,0.364,0.41,-0.079,-0.285,0.07,-0.743,0.018,0.032,0.027,0.033],[2.031,0.867,0.557,0.361,0.731,0.095,0.008,0.053,0.627,0.022,0.018,0.029,0.018],[4.429,0.786,0.549,0.711,0.46,-0.644,-0.159,-0.578,-0.281,0.033,0.034,0.032,0.025],[5.914,0.375,0.748,0.482,0.681,0.694,-0.194,-0.203,0.009,0.016,0.027,0.025,0.024],[1.356,0.881,0.458,0.714,0.374,0.223,0.049,-0.659,-0.282,0.031,0.029,0.016,0.018],[2.644,0.612,0.741,0.4,0.427,0.404,-0.315,0.558,0.641,0.029,0.026,0.03,0.032],[0.49,0.726,0.815,0.388,0.892,-0.706,-0.232,0.593,-0.483,0.022,0.028,0.027,0.016],[1.979,0.834,0.744,0.818,0.661,0.289,-0.484,0.548,-0.102,0.027,0.022,0.025,0.028],[0.921,0.493,0.441,0.491,0.877,-0.484,-0.442,0.745,-0.657,0.03,0.031,0.032,0.024],[3.069,0.401,0.468,0.537,0.618,0.266,0.334,0.597,0.704,0.022,0.022,0.021,0.016],[6.147,0.702,0.467,0.514,0.821,0.295,-0.729,-0.099,-0.701,0.034,0.028,0.022,0.021],[4.274,0.598,0.521,0.696,0.351,-0.204,0.064,0.295,-0.582,0.026,0.025,0.027,0.029],[1.485,0.554,0.407,0.63,0.443,-0.317,0.23,-0.41,-0.138,0.03,0.02,0.016,0.027],[2.203,0.522,0.661,0.749,0.439,0.697,-0.711,-0.315,0.119,0.017,0.024,0.027,0.022],[4.867,0.484,0.361,0.723,0.8,0.158,-0.395,0.473,-0.341,0.032,0.031,0.018,0.026],[4.914,0.599,0.706,0.546,0.672,0.595,-0.283,-0.156,-0.086,0.034,0.027,0.022,0.033],[4.449,0.369,0.588,0.352,0.863,0.369,0.002,-0.694,-0.493,0.029,0.019,0.026,0.029],[3.067,0.357,0.433,0.757,0.612,0.544,-0.465,0.433,0.119,0.022,0.031,0.033,0.025],[1.483,0.603,0.623,0.547,0.344,0.018,0.684,-0.337,0.611,0.03,0.021,0.021,0.016],[3.169,0.685,0.45,0.387,0.459,-0.722,-0.557,0.364,0.311,0.018,0.031,0.025,0.023],[1.516,0.712,0.853,0.447,0.438,-0.599,0.483,0.24,-0.289,0.033,0.027,0.03,0.021],[0.166,0.788,0.678,0.688,0.534,-0.215,0.14,-0.575,0.27,0.02,0.031,0.033,0.021],[3.49,0.595,0.63,0.554,0.537,-0.442,-0.257,-0.033,-0.173,0.028,0.025,0.021,0.029]],"freckles":"Pm2dY4SIdUp5VYyqYV6rl7KjZbqlb9hnoLt2TzGQmKhqWreTVMKwln6AM3ublIV0kEKkmNGsMtalS1WHitGAY0trKjWogamsjbiRoEqhP9B2TG6gkkd4N1yeTzplZbCDYVl3b6JnlXl5ej2tfI98ddNtR0eZZNKiojuAmY2uiUWcbtiPlYisesKlQjdxTV6GS3N+PraQfmR5kpWbQNawRc+lXnySUkx5epSjO7SndJBsa6yoO0yuZFl0W0JzNDGeVXiKe7BqlWmVntCmhmWeX2poP75ngJyNc4aZlFCuTTadfUOaMWlvXpipglqrTryvYrd+kXGTO1OVe1CBVE9lM39piYdqf8aIZn+FZotmXU9pf9aDK3uYOUGMNlqgOamRcVZrYNdtfYqBbbSUi5GpgqGqL22xNrepfraEk7aRkJZpN7SvdrWTP1BnUi+rk8udeWyzkTRsd8KGmb1tT5SvaDlwnMGdiX2aMTaUR0aKo1OOXc16mkavimioiaR5VXWzN5CciU55M72VfcB+LHWuRMqVZMFokZqNUk+Qmyymnc2vh8yaWJSSZYaPoKlycm2fdV+McmSEQGSgooeBdSmcf05+jotzasSRP7KYcGiOabxlLJ+zS6CnjbCXkUWMlMydPoyphyqAWEpwSciBRZhulieJoTigcdKCnU2JPXZyKouyZihzl3GsbI15TS2smn5we7GVWJyTdExwfHaUNUePcG6rd2VrNnOLQ6hmL0enSM1pLq+pddCej2evOZaQlZ5sS9KeKaJnYYJtUkF9WbOPVMpsXTqmm0iVmWZ4MsJuYyl7QW+Kj5x9bDhxY36viLWqk4pvKmSJQMizNYKtnY15WWN0VbF1U2RlQYylRXKrWnBmmE2sXlh7NIOAWYibYU1qjJujgsdzb5hqU5J/eI2JYMp6aoaRd4xvVXmSWTx6NayRjFB2PWGTaCeFV2WrN35yYViCb0yEhJWCOI+BXYuVn2VlbFSDZX2Ea1ipOEuwnZilRWmnfzWzRMe0c2CXN2RpQX2pga2LO6Fmb0Zxd5mQg2ydj7exhdWledSrXKFpgHeHSLGkUMelTnJ0UEeSVVV3f2dwn2amUJGNoISGXDayXYyBXyaDk2B/XZ92csmAXsV6SGGpUyegSciRjTmlo6GgikyvbLxxdjd8a86pkzqAPZNkML94g0NyZnCYh1uqm86HRJKOiMiBhdZ5eYtqXbWzRtRvapeFaHGeV0lzWk+KitVqmzuAfqOsbpCORH+nLYmWedGDhoqZkoikVJaOdaCWWomtOrF5iNKZm6SeZMesh0KJk32nM3ige7iOVmJ4XmKEjH2VUU2NlXqjj5KdLVOOREqsoayCVsCVnZR7gaWvajilWZtxcYiwbiiZRlmDjcR0n1WAKkyTkYugW2+CNDJuZKOue7qoeLKskimUisKJYnySXYifLluQhXGtMjqxYaFmV26ggNGKUjBsTKRxn1yjbpGUTjh9kbOwPUiZnVqrT1uIkXKYZL55mi2UP6CjOJd+lVOLL8KnSsulk6ajY5OMhUOtjEh/kl1+WDV2ooJ/eIVyRVGrmLGwSKCJd4CUXDmvjDOdc3JteqOSgtiwl5ykTymqSMqzbNWCRtieXbSamleVd1iqTNN1U7GJLDeLjV1uNYiTR6J0UJOfkKJqQUaWPk+kLGKqnmVyXLqSbER4Vch1PYq0bJqViFmnbDyRbdCUYjh6O72laESUU014eMSwPJZmmHurc3mKT3eweoFphayUm0OQlWFmZH2KjXqxmDqaaGdlO26MSVOfemqrW6qKRHuncoFugJmXTteFkzCtc117NbB3cmuYep2bjKaPk4Kjh8OQgaF3jX1smo6iOdWIeq2qhGSyO1qIf4Wvk7hwbUtuPTVpk5SPc5O0bH6VW8WFLqOyl1qMZWWhfkmsLi5vnYB+jDaZoFORa9hlhp1+frGjenaAdTV5aEprOTCNjr2uPI2DLFavl3R7em1+V7+djjGaiKl0fEqFlUhnkz2kVoWtiT+FM0iCMaaNgoqskJp7gNJyZFmbMXOxXDufmnGpODqhcY93UFyzfWyJKpttg9aQRHJmj1dscFOFR86IXte0a7Gahy2GlbaJUtBxMdemiJZ9komxhkqYSa2kPUiFOJ2LhTt1Wzd5Ukyoda+vdjNmZYCSNr6WmTV1UnO0SrKUiXyAR0RxblZlgcGXgXp3Oi9kfXxslll0SDKwj7RnnKuKUU6NeMWQnEaUbdCCe86co0mLO1yJLmlyOZqEPZ+BbT1+XpOWRM2RO4R5P1yGltOJLi2FP8+LnC1njz6DobWQOk52SaOBRnilfdWsX2yZdF6wZIWEcWZpmVOFUSixmHx9nMuPir6hOT+QNoWIPIKplXSeWlNymbSBY3OkMticdjJrQTh+SVOkOL+ji3aYMjZzoiqsUjaPYWd/hsp+VJKCfomYiGmdkidma2OubEZkoWJ4cZegRDRnni6VXcJ/a491SZWdl6ueRDh5kqJyoIFxdkelikuHQjGOlymdMYeWPVloV8BwYSegoL1mlqSilYl+jnRtYjmzeZSwk1WUWod8bnBwoYB8YDmxcHl4QHh5Q0Gakn55SmGnjqiTgK2aQ596SVFvij6neDWwSbiiXqF6cMyBgC2nMIyXZkeiiL6ImlNoUHBtLoNyOC+Fd4Z6hpKAaERventsTdiMY8ZsQ3l9jJCFPWOUZlyMb7x0h8V9cmyknaWCP45tV8t1WaR3WLCkhzmeo2mOatCaeUyqVtOigHeYlXyfkXmaP76djrKgV5x8OV+YekRokFqqn1Z5RVWDYaKJlT2cLYychDR1hWNxhI+om7+HWSmgTMZxjNOsc0p6PsynX3K0VXNuODV0X6yMMCt8hq57j1CfKy5/O7uPOjKllKKtalJ1lbVucp6PS4+kPk2DYbx3nsKkdUx7nJ2BZjiWc6dzk0mwRNenjyenhoB4K2apSMqkgFmXQTyqgUyAn5hzTruKYr2mgpibksCfLDesk7CnLnSgelF1jsFwNsKyZmVnRoarbkyOecuGcSh4XFOJoLqkfn1wNj2tept3iZlnS8GQmid6T6hwbdGuR3hvRMONm9CkOkGfWnd8bSuNQZiUfj+hj5SXOTaUSDuFddR6kLqGTHeBmDKkMrtpPip+azR5dylrhcenWIaXPoVkWXN7doF2dHaMccmxmIOzdL6SYDeYUkevmJynmL5qiV6cdMeARy51ksCCUaaofn9rY7SETSyYlcOSmERsNstrTmN2YY5+aVaZQ1B1VlCeVW9pKyqDnKifg1u0UpGuNiydoHyqipl7NDyqgr1xQKKnS5GUmbKCk0CWg8GBMUarU4OOdF9mjT+vSL+XLl10Tz+wLqCScWlpdnewV6N+OkNunjaPOsChlJqVWjORe4GfWVaWeF+UfLuXLL9xZJiMSLaocX2KeJiTT1admHeieEmbVlR4SFBxm2xmK4ybkq6GXy+HoNigk6SlgFGJYyexWWiljE6XKXdsnYmUfWhtLoSJknVkoYKIU0KDhDSseap5LLiaok17XbqoYGejWMuWozF4RmSPTphwN1WPL1tkQXFkRMmVgr2UbWNxXZFyi6dlRMhoZ6x7PracfdWMjI+AdEVyjLySm4iDXdGOYWV5kniHZzSFWXGvZ1yEcKtnSGh0iV9sg4uYLtB6bc2ZQtCfU5iMXq6rm0Z+Vy+FTniVlph2SkmVh62dRMujoXauiCZwnYl3P26NbVGFgFtyblKFYrh4XYxwlqdnY8GqQzCDNmiWd8lyWnekoNhsUHl1WWqbOYmWkid1bUKQdkufaMl7SzyDlKaMOsFzXDFuWGltPbF2g5qXM413VaOzZmqQYj14onCmhHGRVaiXOplok8+rUpWMbpJ4gm6INUF4Ur6UU8CmanuSWpOROTihejx1LSqKkJBnb5Jzb4SAlripQm+NNsF5fIJlbHh/lCikUrCgW5F+Zl5lbz53YXSCa493QjFlPM6RcMN3SiypimGbni16inNwej+seKeoTVKXbmSJn6KIf5mpK9e0gC6UP2t/NpOrfnJrUEWTcMCyVGWJbL5wg5OVVVyEekWBaJpydb+FM5twl8p6oTJvRF9lMbCTWlmLej6LObWCOaJmkE6cN7GbotiwZT6Tf6asOECbj6x6hbFvctF+jaqEZi2XPFNtfEBme81sXZODL2mmVW6XTDWddWymb8eoklWUi1aQeb2Ym51yVpd7akOzcJqmYNGIoZprVJ9zXluRaEN7a5x5Z2yOWJtog19vNHF+WS+jPlBoNUx5MD2re5mLS42rS3xmmraOko+ijC5qgrWUm11ujDBsg4R5fYGjYDWxiY+rolahgNaAc5moQMaKM1mOR72Ya2tmKceSgl95W5uoiUCHPSyQK36jgFlqh8NsRHyaiEuhTalymciYVJuvQsJ0ldWDNcCUk8WYbHmdeZizYcaPbJyRfEWGOU6wlzKpcFqPgkpzYLGMf9OCgtGNhs6hUJSNQaqJgWapOpCtoHyrVWGwdGSjZDWXYkSQVrieTllphqOQbiqGlbKrSUezeHGlQy2cVo9/Q9KzTmGXUk6emlmtcEB6k216h2+bN4JzYmCUelqYM7lwjiyEZ4OCYWZ8kKiBnZSPUUp4WMx0emJva8ZnV51qcUKlVrpqOGink2SBN7CpoZx4f5aknVuUo4hpdXFkK8OcojZre0SxfNZ0S52CVmWWOddwK0x4ZjBvR4WDcsmddEaPaWdlcJmBMKyOhoqcc4qzP3h2lieaUEiUhF2DZNOpW6KuUYyUd9GFSUKrgmV4Rs2rbm9smolmkMypYEiPMGefiI+wkZx+aIqloT2tLjiHYMNtibhqkbyRjZmlVb2AL5SXhtidTGKXfVqBoZOyXdh7ZoerZ1mvoq+mnnOtZJyBk4CnfUunZjxrXLGCjyqhd1ZpLNKXRNFtaDGIUpOQMdWabsN5jHexhFOXlDp1X1SahzmuZpJ4Pid1REF+opKwYoSiSXuoNremPI2cbMefkad7UcGSfjyUlpWKb1WaYoaaek5mPmmNi4ageVOIcHZ+X3CGNZ2JgtWsjTWhZ7KAg9d6N3+YmD6dbrGKYWacLS6nMTeVnceAoYCpaXukZXZ7eZtmdU1nbZKFS311MnGkiGZqe4CTmJCNgbaZLCunhnaNXXOliTCcndefoqZ9Pm2pR45leo+vYXeDiNGAkrZ4kUCYiSdqYYSPjoqzTdZsU12Jj6KyltB6jo5lns2sgLNpmcKFa8mrZbiLj2iQdm6hfXqGbLF/SseuWZp+Qkp/ao9+PK2fbsOeNj6OO7arZJF4L8+AQIKre1ZpcUt+NKyXf6ifVY1nPFeOh4xqljCTfI+XMFhnZnJoYUqYapGIaD57OruCZS1sSp6VNbmhNFyLOJ9xfYqGiG1zPbKZkZR3o4d+caKEoFKBkr6mVEKKWCmRhkOIn8CrZa1lkXtyVManeiqyO0GuL8KwTNCEly1qYJykSJ15Ua+AiFqZm7GnjlyxU32Ai8yFnWt7LaueoKFpRrB0hFRlPq59WC+vmk+UeFONntaGfZmKgqSWOkiMRo9zUsCdR8huloiYPqmJkDx9bcetkNB7mq+EhCp7PNSHLciRZMRqXnaCWq+ljWuQkVpui6mcXrZknsKkfT2hKzKdolSPh1KvamBmWSeAO5uDYIWQTyp6O56IdidvbzKdi3uBhKBohUSWS0plOkGeiW9neSqRMbCucb+MkG+VfmCYQltoNqmOTYqDPMOANX2GmDaObbKJkpiQkMOmRYatRlaMotN1fXKRfTRwm9OnPqqco09oUE+wcperP36eoFZmbTGUUYKMjU18S2d1SouhWjh0bbVrdnNqZNOyU8ukS0RmiDNso5Jti0xskjmJWqxon0VpTTOuiGB7cJugWmefNWd4ONKxZzixiGatRG+OL9mVNsKnVnh0Z6OEO8WmbW6NnCdwhW2zR1SsiH+mkXSci4CSMXNzoj6JhsiUPsSThnasi8GVk16pjGSQbrOdhsqzR4CwhZtsdn1vM7F0nCxzj4Std0GBP5J0WzlmckWhjr95im2XdGSWjtOgZ0FroXB0PV+cOyawj31tVVGEmoyEVq2MlzKpmnBnoTqgf5xpQ25yU0aAklKJK5uGYUChOWSZoUafnXR8lspvXzxkLnR0dX2YL8pnhUyoLLaTUkiLNKCAf2+bV0idN3iyYsyun4WCb5WvQDWdeyyFe9CgO5BplFZ1XVR5gJ+rgaelenF5fKpoUXqtPatujaasV0qEo7+WM090UYyhKVaNbMV3kI6rMDN/XH9qinGZm3NsUnmKlYN2OnKRosCiUJ2ZXXqNd6axo1Ssdo+0fc6pZmqSoLWqT5OBR250XbFzg5ZtbH5wj5x1hmd5hI57L1qkL2ODlyloMmdyS3B4lV1pdS+AWjutYrGyZWpqZF90XK2jbIiNbGpwczxonD5+VDeSgpZwhD6VgsipYkyVPDR9ZJuJOL2ogZuwem6zU8GiZ3KXOXGhVdmQnKWnVa2mYSdlf152Zl+Lj7SHcTSGdEChgsStPTWQm6NnRy5yebaXaT+NV0V1LTRsjkttTletVcaeV7SeiLGgS6KUc1aRRXh5kyqFnoSjbsucX7+bk2irfNKQUJyNMCmeZz2hQMd4bUmMXDVykIltLEOJSNitgo+yaX5soHKIYDJxTMeWo66ZnnVqPoSXLLN/O9WTeFSylJBphUmXRkSei6xpZJejgdJ5QyehR1iCetaTh2+TM4+lKm+wanGBZk6DkVKPPLeyh3CmQbNpnsyWeaSak5KeWWmeo5+hQpuTbqCfQUqMoi2QRLSae5x3gYaicYChO3mtSY9qf1Bph1qrg9CEe02ScbhmgYtoTDlyeJJlZ3uIhD2LfKyIcTWAV19/lCyzKkx3nDymatWzdU52boKvkXODZLxmYoWpf06ffD6nhZamZlmBlIygda2ccU1zPkqJULKvZWhllnaYUZV3Mz6xQzByO5+nPUJ6n41+W8OzbNFmiYNvalKFQlp9hbeveqiuSaaOM59yS590cEmhjm+Lbb94Q4iJQzZwaXN6UJ+mOG52apKPK1psO5WdOUWQoTqRND52Y9adXT2XnZN5PYqGQNawgoSEeb6kbHenaXSqnKp8jXGNlSqjODWxl3iuhdZznXCcRlB0hJ+OgXGuQ2ikWZWvXs2McUukf6htSqZuiWBqMG2wWmSqhFd5aaNzoL+NT1Koi4BtejuQk0yYT0ZrgKSiUFZ/S7WCP3JzeUBwcsdvT2iVXaqrjL1+bamkl0qZmmx3in+ufEWCj72QjqKCL36YX7+soFiVO654i6uqKcptN3yVojuBjX6rjE+ZW3CXYXh0ZI2yi3ycRWNuaVCCOo9zT2KwXKOzoMeDOjiFO56sn5l5c5CCWJVxiKCqiEOpQJqAgoNxVT6NZKNmZEmMUziiiTKUXcFxXF6YjKSZYsNqgrZtX0plTV2klciijth6YkV9iEKLLVBlZoSLKkGNNmSImYunaUGCgKR1bFigTF6RU319d5tnXViUSzqag7SKboyNSMiwdGyOSDSEe4S0LHGwYkCLRHaiaYNpYcSBiH5rRj+jSKlvckSUYEGDLLSLfbawiNJ2XDyiil6qVzmffZqpPIayTDCamIdnR0yeZaCcnyqFbYyhNspnizpvoUG0a36jVXxkKpiyjrqmcS56SZd5h6iLhkR8YKiLK8tlUjqnf2tqe8pwj0pwVFpnXU2njY2foi+Niz6MaLJoMnZrdap/lLihXSd8Y7h4ajVxP5+yPrdof0uOlC5zSVqUN0aCN7CGLz6LNUJqf6emXcagTn5walVpQc2WZKSaO6p2cNCiPJppR6Wfn1hwZEeZUkigl659jJumgctoWWNxnkagnX6dKTaUhbmNb7xpdXKyOpW0cUN9lCtoPaOblomMO22wSI13c7WUmHqIoctuoTKTa1t6fdd1UzuleJCvoUmPRNdtXJl0Z9RoV75nXqebUsObNXd0NTuAjTBwQYWjNJSYM3Gve7WANk5oYceJRbZ/XUGDYy6mlFy0SlmkVMGWMEh/OHmqgiunnUVlm9J7MzSgOW1rhD2pPWCCkFm0L4ehMKmAToqUNqV6j5hqQY+XQYuhW8OXiH2Iom+xZVp+h6abfEigQISDkqKehj2VWFFySVeCSL+EUll4n82dQGmZnqSReGOKSkyZnnOLNrGyRHt+flKskE2wm7SvSlelOHqzoGV4a6aGMGu0T2uPamtt","fly":[[0,99.5,533.9,89.8,0.0,0.34,-0.94],[3,110.1,500.9,89.9,-0.13,0.33,-0.94],[6,105.5,472.0,89.6,-0.36,0.29,-0.89],[9,85.2,456.2,88.9,-0.67,0.18,-0.72],[12,55.5,453.2,87.9,-0.91,0.01,-0.4],[15,38.8,465.6,87.3,-0.98,-0.19,-0.04],[18,39.6,498.3,87.8,-0.82,-0.41,0.39],[21,26.0,515.0,89.7,-0.24,-0.56,0.79],[24,14.0,542.7,92.8,0.48,-0.44,0.76],[27,72.0,572.9,96.7,0.84,-0.23,0.49],[30,149.6,593.6,100.7,0.98,-0.06,0.2],[33,231.6,600.0,104.1,1.0,0.07,-0.03],[36,352.6,586.1,106.2,0.97,0.16,-0.2],[39,419.3,562.6,106.6,0.91,0.24,-0.34],[42,489.0,525.9,104.9,0.81,0.31,-0.49],[45,551.4,469.9,101.9,0.65,0.38,-0.66],[48,582.5,413.4,99.9,0.42,0.42,-0.8],[51,586.8,374.3,100.3,0.17,0.43,-0.89],[54,576.4,335.7,102.4,-0.1,0.43,-0.9],[57,548.7,291.1,104.3,-0.45,0.39,-0.8],[60,500.8,245.1,103.9,-0.78,0.3,-0.55],[63,447.0,213.5,101.4,-0.92,0.21,-0.33],[66,401.1,193.6,98.4,-0.97,0.15,-0.18],[69,338.5,174.3,95.4,-0.99,0.11,-0.04],[72,281.4,163.9,92.4,-0.99,0.08,0.09],[75,234.8,156.0,89.4,-0.97,0.04,0.25],[78,193.3,147.2,86.9,-0.91,-0.0,0.43],[81,158.7,148.7,85.5,-0.76,-0.06,0.64],[84,145.0,170.1,85.6,-0.44,-0.11,0.89],[87,102.8,167.6,87.0,0.09,-0.12,0.99],[90,95.0,169.5,89.0,0.56,-0.08,0.82],[93,102.8,171.9,91.1,0.82,-0.03,0.58],[96,119.0,175.8,93.5,0.93,0.03,0.37],[99,138.0,160.0,97.8,0.96,0.09,0.25],[102,164.6,154.1,106.5,0.96,0.16,0.24],[105,210.1,158.5,118.5,0.93,0.24,0.28],[108,243.6,153.5,128.9,0.91,0.29,0.3],[111,284.6,150.8,134.9,0.91,0.32,0.27],[114,307.1,137.7,137.4,0.93,0.32,0.19],[117,330.0,113.4,137.6,0.95,0.29,0.07],[120,356.0,108.7,136.1,0.97,0.25,-0.02],[123,372.1,108.2,133.4,0.98,0.21,-0.07],[126,393.0,88.7,130.1,0.98,0.19,-0.09],[129,410.8,81.5,127.0,0.98,0.18,-0.11],[132,426.6,84.2,124.9,0.98,0.17,-0.11],[135,446.5,79.4,124.4,0.98,0.17,-0.09],[138,458.0,72.2,125.1,0.98,0.17,-0.06],[141,475.3,72.4,125.9,0.99,0.14,-0.05],[144,498.5,79.3,126.2,0.99,0.07,-0.12],[147,510.2,73.5,126.1,0.97,-0.01,-0.24],[150,520.9,69.5,126.1,0.93,-0.09,-0.36],[153,532.1,74.9,126.5,0.88,-0.14,-0.45],[156,538.3,81.0,127.4,0.84,-0.17,-0.51],[159,553.7,75.9,128.3,0.8,-0.18,-0.58],[162,567.2,71.3,128.4,0.76,-0.17,-0.63],[165,576.3,81.2,127.7,0.73,-0.15,-0.67],[168,584.3,85.6,127.5,0.69,-0.13,-0.71],[171,594.9,73.5,129.3,0.65,-0.13,-0.75],[174,602.4,74.5,133.0,0.6,-0.14,-0.79],[177,606.6,87.9,136.7,0.55,-0.19,-0.82],[180,606.8,90.5,138.0,0.5,-0.25,-0.83],[183,608.9,94.9,135.5,0.48,-0.32,-0.82],[186,624.7,87.4,131.3,0.49,-0.37,-0.79],[189,647.6,84.7,128.4,0.56,-0.4,-0.72],[192,641.0,81.7,127.7,0.65,-0.41,-0.64],[195,647.5,88.8,128.4,0.74,-0.41,-0.54],[198,645.5,88.8,129.4,0.8,-0.39,-0.46],[378,-2.8,136.2,110.7,0.85,0.15,-0.51],[381,-0.4,134.8,108.7,0.85,0.15,-0.51],[384,-0.2,115.6,106.7,0.84,0.16,-0.52],[387,2.2,88.0,105.4,0.84,0.19,-0.51],[390,23.9,93.6,105.4,0.84,0.21,-0.5],[393,54.7,123.1,105.8,0.86,0.22,-0.47],[396,91.7,109.3,105.7,0.88,0.19,-0.43],[399,106.0,100.4,105.6,0.91,0.14,-0.4],[402,121.2,117.6,105.5,0.93,0.07,-0.37],[405,138.7,105.0,104.4,0.94,-0.01,-0.34],[408,155.7,82.1,103.7,0.95,-0.08,-0.31],[411,165.9,102.1,105.6,0.95,-0.13,-0.28],[414,178.4,120.1,109.2,0.95,-0.16,-0.27],[417,189.8,117.0,112.4,0.95,-0.16,-0.28],[420,203.5,102.6,114.8,0.95,-0.14,-0.27],[423,212.0,124.7,117.1,0.96,-0.12,-0.26],[426,227.4,130.9,118.9,0.97,-0.09,-0.24],[429,244.8,121.3,119.8,0.98,-0.05,-0.21],[432,257.5,131.6,120.4,0.98,-0.01,-0.19],[435,275.6,130.0,121.1,0.99,0.02,-0.17],[438,293.4,128.0,121.4,0.99,0.05,-0.15],[441,303.5,121.2,121.7,0.99,0.07,-0.14],[444,322.0,115.9,122.5,0.99,0.09,-0.12],[447,331.6,115.0,124.0,0.99,0.11,-0.11],[450,333.2,114.1,125.7,0.99,0.12,-0.1]],"cam":[[0,-174.6,1827.0,-1.222,0.0],[10,-157.5,1827.0,-1.222,0.0],[20,-140.4,1827.0,-1.222,0.0],[30,-123.3,1827.0,-1.222,0.0],[40,-106.2,1827.0,-1.222,0.0],[50,-89.1,1827.0,-1.222,0.0],[60,-72.0,1827.0,-1.222,0.0],[70,-54.9,1827.0,-1.222,0.0],[80,-37.8,1827.0,-1.222,0.0],[90,-20.7,1827.0,-1.222,0.0],[100,-3.6,1827.0,-1.222,0.0],[110,13.5,1827.0,-1.222,0.0],[120,30.6,1827.0,-1.222,0.0],[130,47.7,1827.0,-1.222,0.0],[140,64.8,1827.0,-1.222,0.0],[150,81.9,1827.0,-1.222,0.0],[160,99.0,1827.0,-1.222,0.0],[170,116.1,1827.0,-1.222,0.0],[180,133.2,1827.0,-1.222,0.0],[190,141.5,1935.0,-0.92,-0.12],[198,151.5,2150.0,-0.6,-0.27],[206,159.497,2416.776,-0.318,-0.378],[214,168.003,2704.201,-0.044,-0.433],[222,174.206,3030.019,0.202,-0.494],[230,180.837,3385.074,0.394,-0.485],[238,186.64,3728.084,0.534,-0.447],[246,191.171,3997.033,0.635,-0.403],[254,195.629,4208.439,0.669,-0.337],[262,199.956,4163.535,0.663,-0.26],[270,203.283,4241.657,0.67,-0.192],[278,207.286,4206.122,0.668,-0.119],[286,210.316,4218.31,0.671,-0.052],[294,213.776,4193.298,0.662,0.004],[302,216.535,4194.045,0.66,0.065],[310,221.085,4191.984,0.661,0.151],[318,224.868,4218.272,0.671,0.223],[326,229.231,4209.333,0.686,0.302],[334,235.412,4092.273,0.662,0.415],[342,240.434,3872.947,0.58,0.469],[350,248.285,3517.137,0.471,0.549],[358,254.318,3187.036,0.296,0.552],[366,264.044,2829.586,0.092,0.553],[374,271.065,2510.495,-0.171,0.44],[382,281.784,2260.455,-0.465,0.353],[390,292.333,2062.081,-0.754,0.216],[396,300.1,1944.0,-0.965,0.096],[402,309.8,1868.0,-1.137,0.045],[414,328.2,1827.0,-1.222,0.0],[426,348.5,1827.0,-1.222,0.0],[438,368.4,1827.0,-1.222,0.0],[451,384.6,1827.0,-1.222,0.0]]};
+// The code typed in the lower window: first line number, then the lines
+const CODE = [[312, ["    stops = (0.0, 0.10, 0.16, 0.50, 0.78, 1.0, 1.2)", "    radii = (0.95, 0.42, 0.36, 1.34, 2.16, 2.76, 3.18)", "    heights = (-5.15, -4.42, -4.10, -2.10, -0.80, 0.02, 0.52)", "    for layer, (corners, turn, gap) in enumerate(((5, 0.2, 0.0), (6, 0.75, 0.09))):", "        a = np.linspace(0, TAU, int(TAU * 2.5 / spacing), endpoint=False)[None]", "        s = np.linspace(0, 1, int(6.4 / spacing))[:, None]", "        wedge = np.abs(((a / TAU * corners + turn) % 1.0) * 2 - 1)", "        q = s * (0.84 + (0.25 - 0.05 * layer) * wedge ** 1.2)", "        fold = np.sin(a * corners * 3 + 1.4 * layer) + 0.5 * np.sin(a * corners * 5 + 2.0)", "        r = np.interp(q, stops, radii) + gap * smoothstep(0.2, 0.8, q)", "        r = r * (1 + 0.040 * fold * smoothstep(0.02, 0.35, q) * (1 - 0.45 * q) + 0.05 * fold * smoothstep(0.12, 0.0, q))", "        y = np.interp(q, stops, heights) - 0.10 * layer * smoothstep(0.3, 0.9, q)", "        grid = np.stack([r * np.sin(a), y, r * np.cos(a)], axis=-1)", "        tone = 0.62 + 0.10 * fold + 0.22 * smoothstep(0.35, 1.0, s) - 0.45 * np.exp(-((q - 0.14) / 0.06) ** 2)", "        color = mix(rgb(PAPER_DARK), rgb(PAPER_LIGHT), np.clip(tone, 0, 1))", "        color = mix(color, rgb((255, 226, 232)), 0.75 * smoothstep(0.975, 0.99, s))", "        nrm = sheet_normals(grid)", "        order = spread_order(*grid.shape[:2])", "        keep = (order * 7.0) % 1.0 < 1.15 * r / 2.9", "        for rows in np.array_split(np.arange(grid.shape[0]), 14):", "            for cols in np.array_split(np.arange(grid.shape[1]), 24):", "                part = np.ix_(rows, cols)", "                mask = keep[part]", "                points.add(grid[part][mask], nrm[part][mask], color[part][mask], PAPER_M, order[part][mask])", "                middle = a[0, cols].mean()", "                inner = q[part].mean() < 0.70", "                points.close((math.sin(middle), 0.0, math.cos(middle)) if inner else (0.0, 0.0, 0.0), -0.15)", ""]], [238, ["def build_rose(points: Points, axis, light, dark, spin, spacing, lily_dirs, kept: list[np.ndarray]) -> None:", "    frame = flower_frame(axis, spin)", "    origin = DOME_CENTER + axis * 1.60", "    petals = 17", "    for k in range(petals):", "        q = k / (petals - 1)", "        reach = ROSE_SIZE * (0.95 + 0.22 * q)", "        span = 1.35 - 0.50 * q", "        ns = max(6, int(0.75 * reach / spacing))", "        nu = max(6, int(2 * span * ROSE_SIZE * (0.25 + 0.75 * q) / spacing))", "        s = np.linspace(0.25, 1.0, ns)[:, None]", "        u = np.linspace(-1, 1, nu)[None]", "        lean = math.radians(3 + 62 * q ** 1.15)", "        curl = 0.55 * q * smoothstep(0.62, 1.0, s)", "        edge = 1.0 - 0.20 * np.abs(u) ** 2.6", "        radius = 0.035 + 0.11 * q + reach * s * edge * math.sin(lean) * 0.80 + 0.11 * curl", "        radius = radius + 0.03 * u * (1 - 0.4 * q)", "        height = reach * s * edge * math.cos(lean) * (1.0 - 0.12 * q) - 0.09 * curl + 0.06 * (1 - q)", "        angle = GOLDEN * k + u * span", "        local = np.stack([radius * np.cos(angle), height, radius * np.sin(angle)], axis=-1)", "        pos = origin + local @ frame", "        tone = smoothstep(0.62, 1.0, s) * (0.85 + 0.15 * q) + 0.08 * math.sin(k * 2.1)", "        color = mix(rgb(dark), rgb(light), np.clip(tone, 0, 1))", "        cover = (normalize(pos - DOME_CENTER) @ lily_dirs.T).max(axis=-1)", "        color = color * (1.0 - 0.28 * smoothstep(math.cos(0.50), math.cos(0.18), cover))[..., None]", "        color = color * (1.0 - 0.45 * smoothstep(0.70, 1.22, radius / ROSE_SIZE))[..., None]", "        keep = kept[k].reshape(pos.shape[:2]) if kept else np.ones(pos.shape[:2], bool)", "        points.add(pos[keep], sheet_normals(pos)[keep], color[keep], ROSE_M, spread_order(*pos.shape[:2])[keep])", "    points.close(axis, -0.60)", ""]], [417, ["def _petal_color(self, s, v):", "    edge = 0.80 + 0.06 * np.sin(23 * s + 2.0 * np.sign(v)) - 0.22 * smoothstep(0.55, 1.0, s)", "    blush = smoothstep(edge + 0.14, edge - 0.40, np.abs(v)) * (0.25 + 0.75 * smoothstep(1.04, 0.62, s))"]]];
+
+const FPS = 30, W = 720, H = 1280, FILM = 451 / 30;      // length of the film itself, seconds
+const NAME_BREAK = 4.9, LOOP = NAME ? FILM + 6.6 : FILM;   // the name falls apart this long after the film ends
+// Own words get larger cells, otherwise they cannot be read
+const ZOOM = OWNWORD ? 1.4 : 1, CW = 3.5 * ZOOM, CH = 6 * ZOOM, COLS = Math.ceil(W / CW - 1e-6), ROWS = Math.ceil(792 / CH - 1e-6);
+const XH = (COLS * CW / 2).toFixed(4), YH = (ROWS * CH / 2).toFixed(4);   // half of the picture, for the shaders
+const OFFY = CLEAN ? 230 : 0;                              // without the code the bouquet stands in the middle
+const TOKENS = [[' ',' ',' '],['~;','lily()','bloom{}lily()'],['i;','ij','01'],['(;)','rose()','rose(){}'],
+  [';,','leaf;','leaf()'],[':;','wrap=','paper[]='],['=-','bow()','ribbon[]'],['\\/','fly()','morpho{}'],['o','o','@']];
+if (OWNWORD) {
+  const own = OWNWORD.toLowerCase().replace(/ /g, '·') + '·';
+  for (const m of [1, 2, 3, 4, 5, 6, 7]) TOKENS[m] = [TOKENS[m][0], own, own];
+}
+const TAU = Math.PI * 2, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const DOME = [0, -0.45, 0];
+const EMPTY = 0, LILY = 1, STAMEN = 2, ROSE = 3, LEAF = 4, PAPER = 5, RIBBON = 6, WING = 7, DEW = 8;
+
+// ---------- small maths ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1e-9; return [v[0]/l, v[1]/l, v[2]/l]; };
+const interp = (x, xs, ys) => {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return mix(ys[i-1], ys[i], (x - xs[i-1]) / (xs[i] - xs[i-1]));
+  return ys[ys.length - 1];
+};
+let seed = 7;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const normal = Float32Array.from({length: 4096}, () => Math.min(2, Math.sqrt(-2 * Math.log(1 - rnd()))) * Math.cos(TAU * rnd()));
+const gauss = () => normal[Math.floor(rnd() * 4096)];
+
+// Frame number at which a height of the paper or of the flowers appears
+const paperBirth = y => interp(y, [-5.3, -4.42, -3.9, -2.76, -1.99, -1.24, -0.65, 0, 0.55], [22, 28, 36.5, 45, 52, 59.5, 65, 69.5, 73]);
+const flowerBirth = y => interp(y, [-0.7, 0.2, 0.8, 1.3, 2.0], [73, 82, 89, 93, 96]);
+const lilyBirth = i => i < 3 ? 79 : 75;
+
+// ---------- keys of the camera and of the butterfly, one value per frame ----------
+function track(keys, from, to, sigma) {
+  const xs = keys.map(k => k[0]), n = keys[0].length - 1, raw = [], out = [], pad = 20;
+  for (let f = from - pad; f <= to + pad; f++) {
+    const row = [];
+    for (let c = 1; c <= n; c++) {
+      const ys = keys.map(k => k[c]), last = xs.length - 1;
+      if (f < xs[0]) row.push(ys[0] + (ys[1] - ys[0]) / (xs[1] - xs[0]) * (f - xs[0]));
+      else if (f > xs[last]) row.push(ys[last] + (ys[last] - ys[last-1]) / (xs[last] - xs[last-1]) * (f - xs[last]));
+      else row.push(interp(f, xs, ys));
+    }
+    raw.push(row);
+  }
+  for (let f = from; f <= to; f++) {
+    const row = new Array(n).fill(0); let sum = 0;
+    for (let d = -pad; d <= pad; d++) {
+      const w = Math.exp(-d * d / (2 * sigma * sigma)); sum += w;
+      for (let c = 0; c < n; c++) row[c] += raw[f - from + pad + d][c] * w;
+    }
+    out.push(row.map(x => x / sum));
+  }
+  return f => {
+    const x = clamp(f - from, 0, to - from - 1e-4), i = Math.floor(x), t = x - i;
+    return out[i].map((v, c) => mix(v, out[i + 1][c], t));
+  };
+}
+const camera = track(DATA.cam, 0, 451, 4);
+const flyKeys = DATA.fly.filter(k => k[0] < 184 || k[0] > 379).concat([
+  [190,682,50,122,.45,-.15,-.85],[200,703,34,122,.4,-.1,-.9],[210,728,14,122,.4,0,-.9],[220,830,-60,130,.3,.1,-.9],
+  [232,840,10,190,-.6,.1,.6],[240,762,20,215,-.8,.1,.5],[250,700,-24,230,-.8,.2,.3],[262,760,-190,250,-.6,.4,.2],
+  [300,600,-600,200,0,.3,.9],[350,-300,-300,120,.3,.1,.9],[374,-90,150,100,.8,.2,-.4]]).sort((a, b) => a[0] - b[0]);
+const flyPath = track(flyKeys, 0, 451, 1.0);
+const WINGS = [[0,62],[4,22],[8,0],[12,64],[16,72],[20,56],[25,0],[29,-9],[35,50],[40,0],[45,54],[48.5,-8],[53,15],[57,60],[62.5,0],
+  [66.5,48],[70.5,-14],[76,62],[81.5,-14],[87.5,62],[93,-14],[98.8,62],[104.5,-4],[110.2,62],[116,-16],[121.8,64],[127.5,-18],
+  [133.2,60],[139,-19],[144.8,58],[150.5,-19],[156.2,58],[162,-19],[167.8,60],[173.5,-16],[179.5,64],[185,-16],[191,64],[197,-16],
+  [203,64],[209,-16],[230,60],[238,-10],[246,30],[256,-10],[374,-10],[381,68],[388,-14],[394.5,30],[398.5,60],[403,-10],[408,15],
+  [414,-12],[426,-12],[431,22],[437,-6],[444,30],[448,4],[452,-6]];
+const wingAngle = f => {
+  let i = 1; while (i < WINGS.length - 1 && WINGS[i][0] < f) i++;
+  const a = WINGS[i-1], b = WINGS[i], t = clamp((f - a[0]) / (b[0] - a[0]));
+  return mix(a[1], b[1], 0.5 - 0.5 * Math.cos(Math.PI * t)) * Math.PI / 180;
+};
+const TILT = Math.PI / 6, CT = Math.cos(TILT), ST = Math.sin(TILT);
+
+// ---------- WebGL ----------
+const cv = document.getElementById('gl'), tx = document.getElementById('txt'), box = document.getElementById('box');
+const gl = cv.getContext('webgl2', {antialias: false, alpha: false, depth: false, powerPreference: 'high-performance'});
+if (!gl) document.body.innerHTML = '<p style="color:#ccc;font:16px sans-serif;padding:40px">Нужен браузер с WebGL2</p>';
+const g3 = a => a.map(v => Number(v).toFixed(5)).join(',');
+const KEY = norm([-0.50, 0.68, 0.54]), RIM = norm([0.80, 0.35, 0.10]);
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2DArray;
+`;
+const VIEW = `
+uniform mat3 uView; uniform vec4 uCam; uniform float uFrame;
+vec4 project(vec3 v){
+  float d=17.0-v.z; vec2 p=vec2(uCam.x*(v.x-uCam.z)/${XH}, uCam.x*(v.y-uCam.y)/${YH});
+  p+=vec2((360.0-${XH})/${XH},(${YH}-396.0)/${YH})*d;
+  const float n=8.0,f=32.0; return vec4(p,((f+n)*d-2.0*f*n)/(f-n),d);
+}`;
+const SHADE = `
+uniform float uFrame;
+layout(location=0) out vec4 oColor; layout(location=1) out vec4 oMat;
+float hash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+const float SHINE[9]=float[9](0.,.13,.25,.04,.12,.10,.38,.30,.20);
+const float AMB[9]=float[9](0.,.50,.54,.46,.38,.60,.58,.66,.62);
+// Same light as in the original picture; a cell that has just appeared is pale
+void finish(vec3 color,vec3 nrm,vec3 pos,int m,float birth,vec3 seed){
+  bool wrap=m==5||m==6; float age=uFrame-birth-(wrap?2.5:7.0)*hash(floor(seed*70.0)+7.0);
+  if(age<0.0) discard;
+  vec3 V=normalize(vec3(0,0,17)-pos); nrm=normalize(nrm);
+  float facing=dot(nrm,V); if(facing<0.0) nrm=-nrm;
+  const vec3 K=vec3(${g3(KEY)}),R=vec3(${g3(RIM)});
+  float diff=max((dot(nrm,K)+.35)/1.35,0.0);
+  float rim=max(dot(nrm,R),0.0)*pow(1.0-abs(facing),2.0);
+  float mirror=max(dot(nrm,normalize(K+V)),0.0);
+  float light=AMB[m]+(1.10-AMB[m])*diff+.30*rim;
+  if(wrap) light=mix(light,.90,.40);
+  float pale=wrap?.55*(1.0-smoothstep(4.0,18.0,age)):m==4?.40*(1.0-smoothstep(2.0,11.0,age)):m==3?.60*(1.0-smoothstep(5.0,24.0,age)):.86*(1.0-smoothstep(12.0,23.0,age));
+  color=mix(color*light,(m==4?vec3(.62,.70,.60):m==3?vec3(.93,.80,.77):vec3(1.0,.80,.87))*mix(1.0,light,.7),pale);
+  if(m==1||m==8){float s=clamp(1.05-light,0.0,.5)*2.0; color*=1.0+s*(vec3(236,128,184)/255.0-1.0);}
+  color+=SHINE[m]*pow(mirror,24.0);
+  oColor=vec4(color*.55, m==8?smoothstep(.90,.985,mirror)*smoothstep(4.0,14.0,age):0.0);
+  oMat=vec4(float(m)/16.0,0,0,1);
+}`;
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, HEAD + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) + s);
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a.replace('[0]', '')] = gl.getUniformLocation(p, a); }
+  return {p, u};
+}
+
+// Paper, ribbon, leaves and the body of the butterfly
+const solidP = program(`${VIEW}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aEx;
+uniform mat3 uModel; uniform vec3 uMove;
+out vec3 vN,vP,vM; out vec4 vC; out vec2 vE;
+void main(){vec3 v=uView*(uModel*aPos)+uMove; vP=v; vN=uView*(uModel*aNrm); vC=aCol; vE=aEx; vM=aPos; gl_Position=project(v);}`,
+`${SHADE}
+in vec3 vN,vP,vM; in vec4 vC; in vec2 vE;
+void main(){
+  int m=int(vC.a*255.0+.5); vec3 c=vC.rgb;
+  if(vE.x<-.5&&dot(vN,vec3(0,0,17)-vP)<0.0) discard;
+  if(m==5) c=mix(c,vec3(255,226,232)/255.0,.75*smoothstep(.975,.99,vE.x));
+  finish(c,vN,vP,m,vE.y,vM);
+}`);
+
+const LILY_UNI = `uniform mat3 uLily[9]; uniform vec3 uAxis[9]; uniform vec4 uInfo[9];`;
+const roseP = program(`${VIEW}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aEx;
+layout(location=4) in vec4 iA; layout(location=5) in vec3 i0; layout(location=6) in vec3 i1; layout(location=7) in vec3 i2;
+uniform vec3 uAxis[9]; out vec3 vN,vP,vC,vM; out float vB;
+void main(){
+  mat3 f=mat3(i0,i1,i2); vec3 q=iA.xyz*1.60+f*aPos, w=vec3(0,-.45,0)+q;
+  vec3 d=normalize(q); float cover=-1.0; for(int i=0;i<9;i++) cover=max(cover,dot(d,uAxis[i]));
+  vec3 lo=iA.w>.5?vec3(146,98,56):vec3(128,34,52), hi=iA.w>.5?vec3(250,230,188):vec3(244,150,150);
+  vC=mix(lo,hi,clamp(aEx.x,0.0,1.0))/255.0;
+  vC*=1.0-.28*smoothstep(${Math.cos(.5).toFixed(5)},${Math.cos(.18).toFixed(5)},cover);
+  vC*=1.0-.45*smoothstep(.70,1.22,aEx.y/.43);
+  vP=uView*w; vN=uView*(f*aNrm); vM=w;
+  float y=w.y; vB=y<.2?mix(73.,82.,(y+.7)/.9):y<.8?mix(82.,89.,(y-.2)/.6):y<1.3?mix(89.,93.,(y-.8)/.5):mix(93.,96.,(y-1.3)/.7);
+  gl_Position=project(vP);
+}`, `${SHADE}
+in vec3 vN,vP,vC,vM; in float vB;
+void main(){finish(vC,vN,vP,3,vB,vM);}`);
+
+const petalP = program(`${VIEW}${LILY_UNI}
+layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aT;
+uniform sampler2D uCurve;
+out vec3 vP,vE1,vE2,vE3,vC; out vec4 vS; flat out int vL; out float vB;
+void main(){
+  int l=int(aA.x+.5),row=int(aA.y+.5); float x=aA.z*64.0; int i=min(int(x),63);
+  vec4 k=mix(texelFetch(uCurve,ivec2(i,row),0),texelFetch(uCurve,ivec2(i+1,row),0),x-float(i));
+  float size=uInfo[l].x,bloom=uInfo[l].y;
+  float rad=k.x-aB.x*k.w, hei=k.y+aB.x*k.z, acr=aA.w*(.55+.45*bloom), c=cos(aB.y), s=sin(aB.y);
+  mat3 f=uView*uLily[l];
+  vec3 v=f*(vec3(rad*c-acr*s,hei,rad*s+acr*c)*size)+uView*(vec3(0,-.45,0)+uAxis[l]*1.80);
+  vE1=f*vec3(c,0,s); vE2=f*vec3(0,1,0); vE3=f*vec3(-s,0,c);
+  vS=vec4(k.z,k.w,aA.z,aT.x); vC=aCol.rgb; vL=int(aB.z); if(aB.z<0.0){vL=-1; vS.z=aT.y;}
+  vP=v; vB=uInfo[l].z+4.0*aA.z; gl_Position=project(v);
+}`, `${SHADE}
+in vec3 vP,vE1,vE2,vE3,vC; in vec4 vS; flat in int vL; in float vB;
+uniform sampler2DArray uPetal,uBump;
+void main(){
+  float tv,ts; vec3 c; int m=1; vec3 seed;
+  if(vL<0){tv=vS.w;ts=vS.z;c=vC;m=8;seed=vec3(1);}
+  else{vec3 uv=vec3(vS.z,vS.w,float(vL)); c=texture(uPetal,uv).rgb; vec2 b=(texture(uBump,uv).rg-.5)*5.0; tv=b.x; ts=b.y; seed=vec3(uv.xy,uv.z*.37);}
+  finish(c,(ts*vS.x-vS.y)*vE1+(vS.x+ts*vS.y)*vE2+tv*vE3,vP,m,vB,seed);
+}`);
+
+const stamenP = program(`${VIEW}${LILY_UNI}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol;
+out vec3 vN,vP,vC,vM; flat out float vB;
+void main(){
+  int l=gl_InstanceID; float g=.35+.65*uInfo[l].y; mat3 f=uView*uLily[l];
+  vP=f*(aPos*vec3(g*g,g,g*g)*uInfo[l].x)+uView*(vec3(0,-.45,0)+uAxis[l]*1.80);
+  vN=f*aNrm; vC=aCol.rgb; vM=aPos; vB=uInfo[l].z+5.0; gl_Position=project(vP);
+}`, `${SHADE}
+in vec3 vN,vP,vC,vM; flat in float vB;
+void main(){finish(vC,vN,vP,2,vB,vM);}`);
+
+const wingP = program(`${VIEW}
+layout(location=0) in vec2 aPos; uniform mat3 uModel; uniform vec3 uMove; uniform vec3 uWing;
+out vec3 vP; flat out vec3 vN; out vec2 vU;
+void main(){
+  vec3 p=vec3(aPos.x*uWing.x*uWing.z,aPos.x*uWing.y,aPos.y), n=vec3(-uWing.y*uWing.z,uWing.x,0);
+  vP=uModel*(p*.675)+uMove; vN=uModel*n; vU=vec2(aPos.x/1.1,aPos.y/2.2+.5); gl_Position=project(vP);
+}`, `${SHADE}
+in vec3 vP; flat in vec3 vN; in vec2 vU; uniform sampler2D uWingTex;
+void main(){vec4 t=texture(uWingTex,vU); if(t.a<.5) discard; finish(t.rgb,vN,vP,7,-99.0,vec3(0));}`);
+
+const QUAD = `void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.0-1.0,0,1);}`;
+// Six samples become one letter cell: mean colour of the nearest surface, dark contour, sparks of dew
+const cellP = program(QUAD, `
+uniform sampler2D uColor,uMat,uDepth; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;
+float dist(ivec2 p){float z=texelFetch(uDepth,p,0).r; if(z>=1.0) return 99.0; z=z*2.0-1.0; return 2.0*32.0*8.0/(40.0-z*24.0);}
+float nearest(ivec2 c){
+  if(c.x<0||c.y<0||c.x>=${COLS}||c.y>=${ROWS}) return 99.0;
+  float n=99.0; for(int y=0;y<3;y++) for(int x=0;x<2;x++) n=min(n,dist(c*ivec2(2,3)+ivec2(x,y))); return n;
+}
+void main(){
+  ivec2 c=ivec2(gl_FragCoord.xy); float n=nearest(c);
+  if(n>90.0){o=vec4(0);o2=vec4(0);return;}
+  vec3 sum=vec3(0); float cnt=0.0,glint=0.0,m=0.0,best=99.0;
+  for(int y=0;y<3;y++) for(int x=0;x<2;x++){
+    ivec2 p=c*ivec2(2,3)+ivec2(x,y); float d=dist(p);
+    if(d<=n+.045){vec4 t=texelFetch(uColor,p,0); sum+=t.rgb; cnt+=1.0; glint=max(glint,t.a);}
+    if(d<best){best=d;m=texelFetch(uMat,p,0).r*16.0;}
+  }
+  float e=min(min(nearest(c+ivec2(1,0)),nearest(c-ivec2(1,0))),min(nearest(c+ivec2(0,1)),nearest(c-ivec2(0,1))));
+  vec3 col=sum/cnt/.55*(1.0-.55*smoothstep(.10,.50,n-e))*1.22;
+  if(glint<=.2) glint=0.0; if(glint>.45) m=8.0;
+  o=vec4(clamp(mix(col,vec3(1),glint),0.0,1.0),1); o2=vec4(floor(m+.5)/16.0,0,0,1);
+}`);
+const textP = program(QUAD, `
+uniform sampler2D uCell,uMat; uniform sampler2D uTok; uniform sampler2DArray uAtlas; uniform vec2 uSize; uniform float uLod; out vec4 o;
+void main(){
+  vec2 p=(vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y)*${W}.0/uSize.x-vec2(0,${OFFY}.0))/vec2(${CW.toFixed(4)},${CH.toFixed(4)});
+  ivec2 c=ivec2(floor(p)); o=vec4(vec3(5.0/255.0),1);
+  if(c.y<0||p.y*${CH.toFixed(4)}>792.0||c.x>=${COLS}) return;
+  ivec2 t=ivec2(c.x,${ROWS - 1}-c.y); vec3 col=texelFetch(uCell,t,0).rgb; int m=int(texelFetch(uMat,t,0).r*16.0+.5);
+  float light=dot(col,vec3(.30,.59,.11))*255.0; float ink=0.0;
+  if(light>=6.0){
+    int k=m*3+(light>52.0?1:0)+(light>118.0?1:0); int len=int(texelFetch(uTok,ivec2(63,k),0).r*255.0+.5);
+    int ch=int(texelFetch(uTok,ivec2((c.x+5*c.y)%len,k),0).r*255.0+.5);
+    ink=textureLod(uAtlas,vec3(fract(p),float(ch)),uLod).r;
+  }
+  o.rgb=max(o.rgb,col*vec3(.985,1.0,.98)*(.56+.44*ink));
+}`);
+// The end of the film with a name: cells of the bouquet fly together into the name, then fall
+const nameP = NAME && program(`
+uniform sampler2D uCell,uMat,uTok; uniform highp usampler2D uGoal; uniform float uAge; out vec3 vC; out vec2 vU; flat out float vG;
+float h1(float n){return fract(sin(n*127.1)*43758.5453);}
+float ease(float x){x=clamp(x,0.0,1.0);return x*x*(3.0-2.0*x);}
+void main(){
+  ivec2 c=ivec2(gl_InstanceID%${COLS},gl_InstanceID/${COLS}),q=ivec2(c.x,${ROWS - 1}-c.y); vec2 corner=vec2(gl_VertexID&1,gl_VertexID>>1);
+  vec3 col=texelFetch(uCell,q,0).rgb; int m=int(texelFetch(uMat,q,0).r*16.0+.5); float light=dot(col,vec3(.30,.59,.11))*255.0;
+  gl_Position=vec4(2,2,2,1); vC=vec3(0); vU=corner; vG=0.0; if(light<6.0) return;
+  uvec4 g=texelFetch(uGoal,c,0); float id=float(gl_InstanceID)+1.0,a=h1(id),b=h1(id+.37),w=6.2832*h1(id+.71),fall,fade;
+  vec2 at=vec2(c);
+  if(g.a>0u){
+    float e=ease((uAge-.1-.6*a)/1.35); vec2 to=vec2(g.xy); vec2 d=to-at;
+    at=mix(at,to,e)+(vec2(-d.y,d.x)*.35*(b-.3)+vec2(cos(w),sin(w))*9.0)*sin(3.1416*e);
+    if(e>.5){c=ivec2(g.xy);m=${LILY};light=255.0;}
+    float top=max(col.r,max(col.g,col.b)); col=mix(col,mix(col/top,vec3(1.0,.62,.80),.35),e);
+    fall=max(0.0,uAge-${NAME_BREAK.toFixed(2)}-.55*b); fade=1.0-smoothstep(.2,1.05,fall);
+  }else{fall=max(0.0,uAge-.7*a); fade=1.0-smoothstep(.1,1.15,fall);}
+  if(fade<=0.0) return;
+  at+=vec2(cos(w)*9.0,sin(w)*5.0-4.0)*fall+vec2(0,34.0)*fall*fall;
+  int k=m*3+(light>52.0?1:0)+(light>118.0?1:0),len=int(texelFetch(uTok,ivec2(63,k),0).r*255.0+.5);
+  vG=texelFetch(uTok,ivec2((c.x+5*c.y)%len,k),0).r*255.0; vC=col*fade;
+  vec2 p=(at+corner)*vec2(${CW.toFixed(4)},${CH.toFixed(4)})+vec2(0,${OFFY}.0);
+  gl_Position=vec4(p.x/360.0-1.0,1.0-p.y/640.0,0,1);
+}`, `in vec3 vC; in vec2 vU; flat in float vG; uniform sampler2DArray uAtlas; uniform float uLod; out vec4 o;
+void main(){o=vec4(vC*(.56+.44*textureLod(uAtlas,vec3(vU,floor(vG+.5)),uLod).r),1);}`);
+// Dust: every grain flies from the butterfly to the place it builds
+const dustP = program(`${VIEW}
+layout(location=0) in vec4 aFrom; layout(location=1) in vec4 aTo; layout(location=2) in vec4 aRnd;
+uniform float uScale,uAspect; out vec4 vC;
+void main(){
+  float t=(uFrame-aFrom.w)/(aTo.w-aFrom.w); vC=vec4(0);
+  if(t<=0.0||t>=1.0){gl_Position=vec4(2,2,2,1);gl_PointSize=1.0;return;}
+  vec3 to=uView*aTo.xyz; float k=pow(t,2.3);
+  vec3 v=mix(aFrom.xyz,to,k)+aRnd.xyz*(.15+1.0*sin(3.1416*min(t*1.1,1.0))); v.y-=.55*t*(1.0-t);
+  vec4 q=project(v); vec2 n=q.xy/q.w; n.x=(n.x+1.0)*${XH}/360.0-1.0;
+  gl_Position=vec4(n.x,1.0-(1.0-n.y)*uAspect-${(OFFY * 2 / H).toFixed(5)},0,1);
+  gl_PointSize=max(1.0,(aRnd.w>.85?1.7:1.15)*uScale);
+  vC=vec4(mix(vec3(.72,.88,1.0),vec3(1.0,.93,.96),smoothstep(.25,.8,t)),smoothstep(0.0,.06,t)*(1.0-smoothstep(.72,.97,t))*(.60+.40*fract(aRnd.w*7.0)));
+}`, `in vec4 vC; out vec4 o; void main(){o=vC;}`);
+
+// ---------- meshes ----------
+class Mesh {
+  constructor() { this.p = []; this.n = []; this.c = []; this.e = []; this.i = []; }
+  // rows x cols sheet; at(r,c) gives {p,c,e}
+  sheet(rows, cols, at, mat, normal) {
+    const base = this.p.length / 3, P = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const v = at(r, c); P.push(v); }
+    const G = (r, c) => P[r * cols + c].p;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const v = P[r * cols + c]; let n = v.n;
+      if (!n) {
+        const a = G(Math.max(r - 1, 0), c), b = G(Math.min(r + 1, rows - 1), c), d = G(r, Math.max(c - 1, 0)), e = G(r, Math.min(c + 1, cols - 1));
+        n = norm(cross([b[0]-a[0], b[1]-a[1], b[2]-a[2]], [e[0]-d[0], e[1]-d[1], e[2]-d[2]]));
+      }
+      this.p.push(...v.p); this.n.push(...n); this.c.push(clamp(v.c[0], 0, 255), clamp(v.c[1], 0, 255), clamp(v.c[2], 0, 255), mat); this.e.push(...v.e);
+      if (r + 1 < rows && c + 1 < cols) { const q = base + r * cols + c; this.i.push(q, q + 1, q + cols, q + 1, q + cols + 1, q + cols); }
+    }
+  }
+  tube(path, radii, rings, sides, color, mat, birth) {
+    const at = t => { const x = t * (path.length - 1), i = Math.min(Math.floor(x), path.length - 2); return mix3(path[i], path[i + 1], x - i); };
+    const st = radii.map((_, i) => i / (radii.length - 1));
+    this.sheet(rings, sides + 1, (r, c) => {
+      const t = r / (rings - 1), o = at(t), a = at(Math.max(t - .02, 0)), b = at(Math.min(t + .02, 1));
+      const T = norm([b[0]-a[0], b[1]-a[1], b[2]-a[2]]), S = norm(cross(T, [.31, .22, .92])), U = cross(S, T);
+      const g = c / sides * TAU, cg = Math.cos(g), sg = Math.sin(g), n = [0, 1, 2].map(k => S[k] * cg + U[k] * sg), rad = interp(t, st, radii);
+      return {p: o.map((x, k) => x + n[k] * rad), n, c: color, e: [0, birth ? birth(o) : -99]};
+    }, mat);
+  }
+  ball(center, r, rows, cols, color, mat, birth, lobes) {
+    this.sheet(rows, cols + 1, (i, j) => {
+      const a = i / (rows - 1) * Math.PI, b = j / cols * TAU, d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+      const k = lobes ? 1 + .22 * Math.cos(3 * b) : 1;
+      return {p: d.map((x, q) => center[q] + x * r[q] * k), n: d, c: color, e: [0, birth]};
+    }, mat);
+  }
+}
+const bezier = (p, n) => Array.from({length: n}, (_, i) => {
+  const t = i / (n - 1), u = 1 - t; return [0, 1, 2].map(k => u*u*u*p[0][k] + 3*t*u*u*p[1][k] + 3*t*t*u*p[2][k] + t*t*t*p[3][k]);
+});
+function vao(attrs, index) {
+  const v = gl.createVertexArray(); gl.bindVertexArray(v);
+  for (const [loc, size, data, div, stride, off, buf] of attrs) {
+    const b = buf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    if (data) gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const byte = data instanceof Uint8Array;
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, byte ? gl.UNSIGNED_BYTE : gl.FLOAT, byte, stride || 0, off || 0);
+    if (div) gl.vertexAttribDivisor(loc, div);
+    attrs.last = b;
+  }
+  if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW); }
+  gl.bindVertexArray(null); return {v, count: index ? index.length : 0};
+}
+const upload = m => vao([[0, 3, new Float32Array(m.p)], [1, 3, new Float32Array(m.n)], [2, 4, new Uint8Array(m.c)], [3, 2, new Float32Array(m.e)]], m.i);
+
+const targets = [];   // places the dust flies to: [x, y, z, birth]
+function buildPaper(M) {
+  const stops = [0, .10, .16, .50, .78, 1, 1.2], radii = [.95, .42, .36, 1.34, 2.16, 2.76, 3.18], heights = [-5.15, -4.42, -4.10, -2.10, -.80, .02, .52];
+  const S = []; for (let i = 0; i <= 46; i++) S.push(i / 46 * .97); S.push(.978, .985, .992, 1);
+  [[5, .2, 0], [6, .75, .09]].forEach(([corners, turn, gap], layer) => {
+    M.sheet(S.length, 241, (i, j) => {
+      const a = j / 240 * TAU, s = S[i], wedge = Math.abs(((a / TAU * corners + turn) % 1) * 2 - 1);
+      const q = s * (.84 + (.25 - .05 * layer) * wedge ** 1.2);
+      const fold = Math.sin(a * corners * 3 + 1.4 * layer) + .5 * Math.sin(a * corners * 5 + 2);
+      let r = interp(q, stops, radii) + gap * smooth(.2, .8, q);
+      r *= 1 + .040 * fold * smooth(.02, .35, q) * (1 - .45 * q) + .05 * fold * (1 - smooth(0, .12, q));
+      const y = interp(q, stops, heights) - .10 * layer * smooth(.3, .9, q);
+      const tone = .62 + .10 * fold + .22 * smooth(.35, 1, s) - .45 * Math.exp(-(((q - .14) / .06) ** 2));
+      const p = [r * Math.sin(a), y, r * Math.cos(a)], b = paperBirth(y);
+      if (rnd() < (y < -4 ? .38 : 1.1 * r / 3)) targets.push([...p, b]);
+      return {p, c: mix3([150, 62, 92], [246, 164, 184], clamp(tone)), e: [s, b]};
+    }, PAPER);
+  });
+}
+function buildRibbon(M) {
+  const lo = [176, 120, 124], hi = [255, 236, 226], birth = y => paperBirth(y) - 1;
+  M.sheet(9, 41, (i, j) => {
+    const h = i / 4 - 1, a = j / 40 * TAU, r = .44 + .03 * Math.cos(h * 2.5), y = -4.22 + .17 * h;
+    return {p: [r * Math.sin(a), y, r * Math.cos(a)], c: mix3(lo, hi, .8 + .2 * Math.sin(h * 9)), e: [0, birth(y)]};
+  }, RIBBON);
+  const f = [0, -4.20, .52];
+  for (const s of [-1, 1]) for (const loop of [true, false]) {
+    const width = loop ? .17 : .13, N = 40, path = loop ? bezier([[0,0,0],[s*.85,.80,.16],[s*1.45,-.25,.20],[0,0,.10]], N)
+      : bezier([[0,0,.05],[s*.20,-.35,.22],[s*.28,-.75,.20],[s*.62,-1.22,.30]], N);
+    M.sheet(N, 7, (i, j) => {
+      const t = i / (N - 1), a = path[Math.max(i - 1, 0)], b = path[Math.min(i + 1, N - 1)], v = j / 3 - 1;
+      const flat = norm(cross([b[0]-a[0], b[1]-a[1], b[2]-a[2]], [0, 0, 1])), ac = norm([.75*flat[0], .75*flat[1], .75*flat[2] + .66]);
+      const w = width * (.35 + .65 * smooth(0, .3, t) * (loop ? 1 - smooth(.7, 1, t) : 1));
+      const p = [0, 1, 2].map(k => f[k] + path[i][k] + ac[k] * w * v);
+      return {p, c: mix3(lo, hi, clamp(.55 + .45 * Math.abs(v) + .2 * Math.sin(5 * t))), e: [0, birth(p[1])]};
+    }, RIBBON);
+  }
+  M.ball([f[0], f[1], f[2] + .08], [.13, .15, .11], 8, 12, hi, RIBBON, birth(-4.2));
+}
+function buildLeaves(M) {
+  const dark = [16, 46, 26], light = [104, 158, 74];
+  M.sheet(40, 121, (i, j) => {
+    const po = i / 39 * Math.acos(-.37), a = j / 120 * TAU, d = [Math.sin(po) * Math.sin(a), Math.cos(po), Math.sin(po) * Math.cos(a)];
+    const tone = .28 + .22 * Math.sin(9 * a + 14 * po) * Math.sin(17 * po - 4 * a), p = d.map((x, k) => DOME[k] + x * 1.56);
+    return {p, n: d, c: mix3(dark, light, tone).map(x => x * .6), e: [-1, flowerBirth(p[1]) + 7]};
+  }, LEAF);
+  for (const L of DATA.leaves) {
+    const ax = L.slice(0, 3), si = L.slice(3, 6), ba = L.slice(6, 9), [len, wid, jit] = L.slice(9);
+    M.sheet(18, 9, (i, j) => {
+      const s = i / 17, v = j / 4 - 1, w = wid * Math.max(Math.sin(Math.PI * s ** .8), 0) ** .8;
+      const p = [0, 1, 2].map(k => DOME[k] + ax[k] * (1.45 + len * s) + si[k] * w * v + ba[k] * (.22 * s * s + .05 * Math.abs(v)));
+      return {p, c: mix3(dark, light, clamp(.35 + .45 * s - .35 * Math.exp(-((v / .22) ** 2)) + jit)), e: [0, flowerBirth(p[1])]};
+    }, LEAF);
+  }
+}
+function buildRose() {
+  const M = new Mesh(), R = .43, T = [];
+  for (let k = 0; k < 17; k++) {
+    const q = k / 16, reach = R * (.95 + .22 * q), span = 1.35 - .5 * q, lean = (3 + 62 * q ** 1.15) * Math.PI / 180, nu = 8 + Math.round(7 * q);
+    M.sheet(8, nu, (i, j) => {
+      const s = [.25, .45, .62, .70, .78, .86, .93, 1][i], u = j / (nu - 1) * 2 - 1, curl = .55 * q * smooth(.62, 1, s), edge = 1 - .2 * Math.abs(u) ** 2.6;
+      const rad = .035 + .11 * q + reach * s * edge * Math.sin(lean) * .8 + .11 * curl + .03 * u * (1 - .4 * q);
+      const h = reach * s * edge * Math.cos(lean) * (1 - .12 * q) - .09 * curl + .06 * (1 - q), a = GOLDEN * k + u * span;
+      return {p: [rad * Math.cos(a), h, rad * Math.sin(a)], c: [0, 0, 0], e: [smooth(.62, 1, s) * (.85 + .15 * q) + .08 * Math.sin(k * 2.1), rad]};
+    }, ROSE);
+  }
+  const I = new Float32Array(DATA.roses.length * 13);
+  DATA.roses.forEach((r, n) => {
+    I.set([r[0], r[1], r[2], r[12], ...r.slice(3, 12)], n * 13);
+    for (let t = 0; t < 620; t++) { const d = norm([r[0] + gauss() * .16, r[1] + gauss() * .16, r[2] + gauss() * .16]), p = d.map((x, k) => DOME[k] + x * 2.0); targets.push([...p, flowerBirth(p[1])]); }
+  });
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, I, gl.STATIC_DRAW);
+  return vao([[0, 3, new Float32Array(M.p)], [1, 3, new Float32Array(M.n)], [2, 2, new Float32Array(M.e)],
+    [4, 4, null, 1, 52, 0, b], [5, 3, null, 1, 52, 16, b], [6, 3, null, 1, 52, 28, b], [7, 3, null, 1, 52, 40, b]], M.i);
+}
+
+// ---------- lilies ----------
+const WHITE = [255, 242, 248], PINK = [250, 98, 168], DEEP = [214, 14, 100], SPOT = [122, 0, 44], THROAT = [190, 216, 84], LEN = 1.22;
+const down = (a, b, x) => 1 - smooth(b, a, x);          // falling smoothstep, a > b
+function surface(s, v, width, shift) {
+  const shape = Math.max(Math.sin(Math.PI * (.07 + .93 * s) ** .95), 0) ** .8, g = Math.sign(v), wave = 17 * s + shift + 1.2 * g, e = Math.abs(v) ** 2.5;
+  const lift = (.17 * v * v - .055 * Math.exp(-((v / .16) ** 2))) * shape * width / .29 + .05 * Math.sin(wave) * e * shape;
+  return [shape, lift, -(.8 * v + .55 * g * Math.exp(-(((Math.abs(v) - .12) / .14) ** 2)) + .10 * Math.sin(v * 30) * (1 - v * v)), -.48 * Math.cos(wave) * e];
+}
+function petalColor(s, v) {
+  const edge = .80 + .06 * Math.sin(23 * s + 2 * Math.sign(v)) - .22 * smooth(.55, 1, s);
+  const blush = down(edge + .14, edge - .40, Math.abs(v)) * (.25 + .75 * down(1.04, .62, s));
+  let c = mix3(WHITE, PINK, blush);
+  c = mix3(c, DEEP, .8 * Math.exp(-((v / (.46 - .22 * s)) ** 2)) * down(1.02, .5, s));
+  c = mix3(c, DEEP, .2 * (.5 + .5 * Math.cos(v * 30 * (1 - .15 * s))) ** 3 * blush);
+  c = mix3(c, WHITE, .28 * Math.exp(-((v / .055) ** 2)) * down(.95, .6, s));
+  c = mix3(c, WHITE, .55 * down(.26, .10, s));
+  c = mix3(c, THROAT, down(.30, .12, s) * Math.exp(-((v / .3) ** 2)));
+  const k = .6 + .4 * smooth(0, .2, s); return [c[0] * k, c[1] * k, c[2] * k];
+}
+const TS = 128, TV = 48;
+function texture(target, unit, internal, w, h, layers, format, type, data, filter, mips) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  if (layers) gl.texImage3D(target, 0, internal, w, h, layers, 0, format, type, data); else gl.texImage2D(target, 0, internal, w, h, 0, format, type, data);
+  gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : filter);
+  gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (mips) gl.generateMipmap(target);
+  return t;
+}
+function buildPetals() {
+  const A = [], B = [], C = [], T = [], I = [], col = new Uint8Array(54 * TS * TV * 4), bump = new Uint8Array(54 * TS * TV * 4);
+  const fr = Uint8Array.from(atob(DATA.freckles), c => c.charCodeAt(0)); let fi = 0;
+  // Petal colour without freckles depends only on s and v
+  const plain = new Float32Array(TS * TV * 3), tiltV = new Float32Array(TV), power = new Float32Array(TV);
+  for (let y = 0; y < TV; y++) {
+    const v = (y + .5) / TV * 2 - 1; tiltV[y] = surface(.5, v, .3, 0)[2]; power[y] = -.48 * Math.abs(v) ** 2.5;
+    for (let x = 0; x < TS; x++) plain.set(petalColor((x + .5) / TS, v), (y * TS + x) * 3);
+  }
+  const NS = 34, NV = 11, peak = new Float32Array(TS * TV), pv = new Float32Array(TS * TV), ps = new Float32Array(TS * TV);
+  for (let n = 0; n < 54; n++) {
+    const lily = Math.floor(n / 6), k = n % 6, width = k % 2 ? .22 : .33, row = lily * 2 + k % 2, phi = TAU * k / 6, D = DATA.petals[n], shift = D[0];
+    peak.fill(0); pv.fill(0); ps.fill(0);
+    for (let q = 0; q < (k % 2 ? 30 : 46); q++) {
+      const fs = fr[fi++] / 255, fv = fr[fi++] / 127.5 - 1, sz = fr[fi++] / 1e4;
+      const rs = 2.4 * sz * 1.5 / LEN * TS, rv = 2.4 * sz / width * TV / 2, cx = fs * TS, cy = (fv + 1) / 2 * TV;
+      for (let y = Math.max(0, Math.floor(cy - rv)); y <= Math.min(TV - 1, cy + rv); y++) for (let x = Math.max(0, Math.floor(cx - rs)); x <= Math.min(TS - 1, cx + rs); x++) {
+        const ds = ((x + .5) / TS - fs) * LEN / 1.5, dv = ((y + .5) / TV * 2 - 1 - fv) * width, b = Math.exp(-(ds * ds + dv * dv) / (sz * sz)), j = y * TS + x;
+        if (b > peak[j]) { peak[j] = b; pv[j] = .9 * b * dv / sz; ps[j] = .9 * b * ds / sz; }
+      }
+    }
+    const base = n * TS * TV * 4;
+    const waves = [-1, 1].map(g => Float32Array.from({length: TS}, (_, x) => Math.cos(17 * (x + .5) / TS + shift + 1.2 * g)));
+    for (let y = 0; y < TV; y++) for (let x = 0; x < TS; x++) {
+      const j = y * TS + x, m = .92 * Math.min(1.25 * peak[j], 1), o = base + j * 4;
+      for (let q = 0; q < 3; q++) col[o + q] = Math.min(255, plain[j * 3 + q] + (SPOT[q] - plain[j * 3 + q]) * m);
+      bump[o] = clamp(((tiltV[y] + pv[j]) / 5 + .5) * 255, 0, 255);
+      bump[o + 1] = clamp(((power[y] * waves[y < TV / 2 ? 0 : 1][x] + ps[j]) / 5 + .5) * 255, 0, 255);
+    }
+    let v0 = A.length / 4;
+    for (let i = 0; i < NS; i++) for (let j = 0; j < NV; j++) {
+      const s = i / (NS - 1), v = j / (NV - 1) * 2 - 1, sf = surface(s, v, width, shift);
+      A.push(lily, row, s, v * sf[0] * width); B.push(sf[1], phi, n, 0); C.push(0, 0, 0, 0); T.push((v + 1) / 2, 0);
+      if (i + 1 < NS && j + 1 < NV) { const q = v0 + i * NV + j; I.push(q, q + 1, q + NV, q + 1, q + NV + 1, q + NV); }
+    }
+    for (let d = 0; d < 4; d++) {
+      const s0 = D[1 + d], v = D[5 + d], r = D[9 + d], sf = surface(s0, v, width, shift), pc = petalColor(s0, v); v0 = A.length / 4;
+      const put = (a, b) => {
+        const dome = Math.sqrt(Math.max(1 - a * a - b * b, 0)), c = mix3(pc, [255, 250, 255], .12 + .5 * smooth(.2, 1, -a)).map(x => x * (.74 + .26 * dome));
+        A.push(lily, row, clamp(s0 + a * r / LEN), v * sf[0] * width + b * r); B.push(sf[1] + .008 + .75 * r * dome, phi, -1, 0); C.push(...c, 0); T.push(1.1 * b, 1.1 * a);
+      };
+      put(0, 0);
+      for (const rr of [.55, 1]) for (let j = 0; j < 8; j++) put(rr * Math.cos(j * TAU / 8), rr * Math.sin(j * TAU / 8));
+      for (let j = 0; j < 8; j++) { const e = (j + 1) % 8; I.push(v0, v0 + 1 + j, v0 + 1 + e, v0 + 1 + j, v0 + 9 + j, v0 + 9 + e, v0 + 1 + j, v0 + 9 + e, v0 + 1 + e); }
+    }
+  }
+  texture(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, TS, TV, 54, gl.RGBA, gl.UNSIGNED_BYTE, col, gl.LINEAR, true);
+  texture(gl.TEXTURE_2D_ARRAY, 2, gl.RGBA8, TS, TV, 54, gl.RGBA, gl.UNSIGNED_BYTE, bump, gl.LINEAR, true);
+  DATA.lilies.forEach((L, i) => {
+    for (let t = 0; t < 1150; t++) { const d = norm([L[0] + gauss() * .3, L[1] + gauss() * .3, L[2] + gauss() * .3]), p = d.map((x, k) => DOME[k] + x * (2.1 + rnd() * .75)); targets.push([...p, lilyBirth(i) + 2 + rnd() * 9]); }
+  });
+  return vao([[0, 4, new Float32Array(A)], [1, 4, new Float32Array(B)], [2, 4, new Uint8Array(C.map(x => clamp(x, 0, 255)))], [3, 2, new Float32Array(T)]], I);
+}
+function buildStamens() {
+  const M = new Mesh();
+  for (let k = 0; k < 7; k++) {
+    const a = TAU * (k + .5) / 6, pistil = k === 6, out = [Math.cos(a), 0, Math.sin(a)], reach = pistil ? .90 : .72, spread = pistil ? .14 : .46;
+    const at = (y, o) => [out[0] * o, y, out[2] * o], path = bezier([at(.05, 0), at(reach * .4, .17 * spread), at(reach * .8, .38 * spread), at(reach, spread)], 24), end = path[23];
+    M.tube(path, pistil ? [.022, .018, .020] : [.018, .013, .009], 10, 6, [224, 226, 172], STAMEN);
+    if (pistil) M.ball(end, [.058, .035, .058], 7, 15, [150, 70, 110], STAMEN, -99, true);
+    else {
+      const tan = cross([0, 1, 0], out), bar = Array.from({length: 14}, (_, i) => { const u = i / 6.5 - 1; return [end[0] + .1 * u * tan[0], end[1] + .1 * u * tan[1] - .03 * u * u, end[2] + .1 * u * tan[2]]; });
+      M.tube(bar, [.016, .036, .040, .036, .016], 9, 8, [164, 60, 16], STAMEN);
+    }
+  }
+  return upload(M);
+}
+const curveData = new Float32Array(65 * 18 * 4), lilyInfo = new Float32Array(36);
+let curveFrame = -1;
+function updateCurves(f) {
+  const key = Math.min(f, 125); if (key === curveFrame) return; curveFrame = key;
+  const kn = [0, .2, .4, .6, .8, 1], shut = [24, 14, 4, -4, -10, -15], open = [[22, 38, 56, 76, 108, 158], [26, 43, 64, 88, 124, 176]], step = LEN / 320;
+  for (let l = 0; l < 9; l++) {
+    const born = lilyBirth(l), slow = l < 3 ? 1.5 : 0,
+      bloom = DATA.lilies[l][13] * interp(f - slow, [77, 82, 88, 96, 101, 106, 112, 118], [.40, .45, .51, .63, .79, .92, .985, 1]),
+      grown = interp(f, [77, 82, 88, 95], [.55, .66, .80, 1]);
+    lilyInfo.set([DATA.lilies[l][12] * grown, bloom, born, 0], l * 4);
+    for (let t = 0; t < 2; t++) {
+      let r = .05, h = 0;
+      for (let i = 0; i <= 320; i++) {
+        const s = i / 320, c = interp(s, kn, shut), th = (c + (interp(s, kn, open[t]) - c) * bloom) * Math.PI / 180;
+        r += Math.sin(th) * step; h += Math.cos(th) * step;
+        if (i % 5 === 0) curveData.set([Math.max(r, .01), h, Math.sin(th), Math.cos(th)], ((l * 2 + t) * 65 + i / 5) * 4);
+      }
+    }
+  }
+  gl.activeTexture(gl.TEXTURE3); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 65, 18, gl.RGBA, gl.FLOAT, curveData);
+}
+
+// ---------- butterfly ----------
+function buildWingTexture() {
+  const N = 128, M = 256, d = new Uint8Array(N * M * 4);
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+    const x = (i + .5) / N * 1.1, z = ((j + .5) / M - .5) * 2.2, r = Math.hypot(x, z), a = Math.atan2(z, x) * 180 / Math.PI;
+    const lim = Math.max(a < -12 || a > 72 ? 0 : interp(a, [-12, 2, 22, 42, 58, 72], [.40, .74, .96, 1.08, .80, 0]), a > 6 || a < -84 ? 0 : interp(a, [-84, -70, -48, -28, -8, 6], [0, .55, .80, .80, .66, 0]));
+    const q = r / Math.max(lim, 1e-4);
+    let c = mix3([120, 222, 255], [26, 120, 246], smooth(.10, .62, q)); c = mix3(c, [22, 34, 84], smooth(.80, .88, q));
+    c = mix3(c, [230, 240, 255], smooth(.90, .93, q) * (Math.sin(a * .42) > .75 ? 1 : 0));
+    d.set([c[0], c[1], c[2], q < 1 ? 255 : 0], (j * N + i) * 4);
+  }
+  texture(gl.TEXTURE_2D, 4, gl.RGBA8, N, M, 0, gl.RGBA, gl.UNSIGNED_BYTE, d, gl.LINEAR);
+}
+function buildBody() {
+  const M = new Mesh(), h = .675, c = [92, 70, 62], s = p => p.map(q => q.map(x => x * h));
+  M.tube(s([[0, 0, -.52], [0, .02, 0], [0, .02, .46]]), [.02, .06, .07, .10, .07, .05].map(x => x * h), 14, 8, c, WING);
+  for (const k of [-1, 1]) M.tube(s([[0, .03, .42], [k * .12, .12, .62], [k * .24, .16, .80]]), [.012, .012], 8, 5, c, WING);
+  return upload(M);
+}
+// Place of the butterfly in view space, always in front of the bouquet
+function flyPose(f, cam) {
+  const [px, py, s, hx, hy, hz] = flyPath(f), d = 14.2, k = s * d / cam[1];
+  const ahead = norm([hx, hy, hz]), side = norm(cross([-.15, 1, .75], ahead)), up = cross(ahead, side);
+  const view = v => [v[0] * k, (v[1] * CT - v[2] * ST) * k, (v[1] * ST + v[2] * CT) * k];
+  return {m: new Float32Array([...view(side), ...view(up), ...view(ahead)]), t: [(px - 360) * d / cam[1] + cam[3], (396 - py) * d / cam[1] + cam[2], 17 - d]};
+}
+
+// ---------- build everything ----------
+const solidMesh = new Mesh(); buildPaper(solidMesh); buildRibbon(solidMesh); buildLeaves(solidMesh);
+const solid = upload(solidMesh); const rose = buildRose(); const petals = buildPetals(); const stamens = buildStamens(), body = buildBody();
+buildWingTexture();
+const wing = vao([[0, 2, new Float32Array([0, -1.1, 1.1, -1.1, 0, 1.1, 1.1, 1.1])]], [0, 1, 2, 1, 3, 2]);
+texture(gl.TEXTURE_2D, 3, gl.RGBA32F, 65, 18, 0, gl.RGBA, gl.FLOAT, curveData, gl.NEAREST);
+const lilyFrames = new Float32Array(DATA.lilies.flatMap(l => l.slice(3, 12))), lilyAxes = new Float32Array(DATA.lilies.flatMap(l => l.slice(0, 3)));
+const dust = (() => {
+  const F = [], T = [], R = [], places = [];
+  for (let f = 0; f <= 130; f++) places.push(flyPose(f, camera(f)).t);
+  for (const t of targets) {
+    const foot = t[3] < 30, life = foot ? 12 + 26 * rnd() : 11 + 14 * rnd(), to = t[3] + 3, from = to - life, ft = Math.max(from, 0), fi = Math.floor(ft), p = mix3(places[fi], places[fi + 1], ft - fi);
+    const j = .13; F.push(p[0] + gauss() * j, p[1] + gauss() * j - .1, p[2] + gauss() * j, from); T.push(t[0], t[1], t[2], to);
+    const w = .10 + .32 * rnd(); R.push(gauss() * w, gauss() * w, gauss() * w, rnd());
+  }
+  const o = vao([[0, 4, new Float32Array(F)], [1, 4, new Float32Array(T)], [2, 4, new Float32Array(R)]]); o.count = targets.length; return o;
+})();
+
+// Words of the letter cells
+(() => {
+  const chars = [...new Set(TOKENS.flat().join(''))], w = 28, h = 48, c = document.createElement('canvas'); c.width = w; c.height = h * chars.length;
+  const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#000'; x.fillRect(0, 0, w, c.height); x.fillStyle = '#fff';
+  const size = h / .93; x.font = `bold ${size}px Consolas, "DejaVu Sans Mono", "Roboto Mono", Menlo, "Courier New", monospace`;
+  const k = w / x.measureText('0').width;
+  chars.forEach((ch, i) => { x.save(); x.beginPath(); x.rect(0, i * h, w, h); x.clip(); const own = x.measureText(ch).width * k; x.translate(own > w ? 0 : (w - own) / 2, i * h + h / 2 + .32 * size); x.scale(own > w ? k * w / own : k, 1); x.fillText(ch, 0, 0); x.restore(); });
+  const px = x.getImageData(0, 0, w, c.height).data, a = new Uint8Array(w * c.height); for (let i = 0; i < a.length; i++) a[i] = px[i * 4];
+  texture(gl.TEXTURE_2D_ARRAY, 5, gl.R8, w, h, chars.length, gl.RED, gl.UNSIGNED_BYTE, a, gl.LINEAR, true);
+  const t = new Uint8Array(64 * 27); TOKENS.flat().forEach((s, i) => { const a = Array.from(s); a.forEach((ch, j) => t[i * 64 + j] = chars.indexOf(ch)); t[i * 64 + 63] = a.length; });
+  texture(gl.TEXTURE_2D, 6, gl.R8, 64, 27, 0, gl.RED, gl.UNSIGNED_BYTE, t, gl.NEAREST);
+})();
+const TG = [COLS * 2, ROWS * 3];
+function targetFor(unit, w, h, depthUnit) {
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  for (let i = 0; i < 2; i++) { const t = texture(gl.TEXTURE_2D, unit + i, i ? gl.R8 : gl.RGBA8, w, h, 0, i ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, null, gl.NEAREST); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); }
+  if (depthUnit) { const t = texture(gl.TEXTURE_2D, depthUnit, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null, gl.NEAREST); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); }
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer');
+  return fb;
+}
+const sceneFb = targetFor(7, ...TG, 9), cellFb = targetFor(10, COLS, ROWS);
+const empty = gl.createVertexArray();
+const units = [[petalP, {uPetal: 1, uBump: 2, uCurve: 3}], [wingP, {uWingTex: 4}], [cellP, {uColor: 7, uMat: 8, uDepth: 9}], [textP, {uCell: 10, uMat: 11, uTok: 6, uAtlas: 5}]];
+if (NAME) { texture(gl.TEXTURE_2D, 12, gl.RGBA8UI, COLS, ROWS, 0, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, null, gl.NEAREST); units.push([nameP, {uCell: 10, uMat: 11, uTok: 6, uAtlas: 5, uGoal: 12}]); }
+for (const [p, list] of units) { gl.useProgram(p.p); for (const k in list) gl.uniform1i(p.u[k], list[k]); }
+
+// Cells covered by the name, written as large as it fits, in one or two lines
+function nameCells() {
+  const c = document.createElement('canvas'), k = 4, w = c.width = COLS * k, h = c.height = Math.round(ROWS * k * CH / CW), a = c.getContext('2d', {willReadFrequently: true});
+  const font = s => `900 ${s}px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif`, words = NAME.split(' '); let best = [NAME], size = 0;
+  a.font = font(100);
+  for (let i = words.length; i > 0; i--) {
+    const lines = [words.slice(0, i).join(' '), words.slice(i).join(' ')].filter(Boolean);
+    const s = Math.min(w * .90 / Math.max(...lines.map(l => a.measureText(l).width)) * 100, h * .38, h * .7 / lines.length); if (s > size * 1.15) { size = s; best = lines; }
+  }
+  a.font = font(size); a.textAlign = 'center'; a.textBaseline = 'middle'; best.forEach((l, i) => a.fillText(l, w / 2, h * .5 + (i - (best.length - 1) / 2) * size * 1.02));
+  const d = a.getImageData(0, 0, w, h).data, cells = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    let sum = 0, n = 0;
+    for (let v = Math.floor(y * h / ROWS); v < Math.floor((y + 1) * h / ROWS); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
+    if (sum > n * 115) cells.push([x, y]);
+  }
+  return cells;
+}
+// Give every cell of the name a bright cell of the bouquet
+const places = NAME ? nameCells() : [];
+function gather() {
+  const px = new Uint8Array(COLS * ROWS * 4), map = new Uint8Array(COLS * ROWS * 4), from = [];
+  const mixed = l => l.map(p => [p[0] + Math.random() * 6, p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, cellFb); gl.readPixels(0, 0, COLS, ROWS, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const i = ((ROWS - 1 - y) * COLS + x) * 4; if (px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11 > 45) from.push([x, y]); }
+  const a = mixed(from), b = mixed(places), n = Math.min(b.length, a.length);
+  for (let i = 0; i < n; i++) { const [x, y] = a[Math.floor((i + .5) * a.length / n)], p = b[Math.floor((i + .5) * b.length / n)]; map.set([p[0], p[1], 0, 255], (y * COLS + x) * 4); }
+  gl.activeTexture(gl.TEXTURE12); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COLS, ROWS, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, map);
+}
+
+// ---------- code window ----------
+const FONT = 'Consolas, "DejaVu Sans Mono", "Roboto Mono", Menlo, "Courier New", monospace';
+const PAL = {key: '#e8798d', num: '#dccf9c', fn: '#9cc9f2', typ: '#a5dccb', txt: '#c9cccb', op: '#989c9c', no: '#5c5c5c'};
+const LINE = 19.55, WRAP = 73, CHAR = 8.0;
+const rows = [];              // {no, col, text, colors, start}
+(() => {
+  let pos = 0;
+  for (const [first, lines] of CODE) {
+    lines.forEach((line, n) => {
+      const colors = new Array(line.length).fill('txt'), re = /\b(for|in|def|if|else|None|return)\b|(\bself\b)|\b(range|max|min|int|list|enumerate|bool)\b|\b(\d+\.?\d*)\b|([-+*\/=<>%()\[\]{}.,:|@])/g;
+      let m; while ((m = re.exec(line))) { const c = m[1] ? 'key' : m[3] ? 'typ' : m[4] ? 'num' : m[5] ? 'op' : 'txt'; for (let i = 0; i < m[0].length; i++) colors[m.index + i] = c; }
+      const def = /def (\w+)/.exec(line); if (def) for (let i = 0; i < def[1].length; i++) colors[def.index + 4 + i] = 'fn';
+      const ind = line.length - line.trimStart().length; let i = ind, col = ind, no = first + n; pos += ind;
+      if (!line) { rows.push({no: '', col: 0, text: '', colors: [], start: pos}); pos += 1; return; }
+      while (i < line.length) {
+        let end = line.length;
+        if (col + end - i > WRAP) { end = i + WRAP - col; while (line[end] !== ' ') end--; }
+        rows.push({no, col, text: line.slice(i, end), colors: colors.slice(i, end), start: pos}); pos += end - i;
+        i = end; while (line[i] === ' ') i++;
+        col = ind + 4; no = '';
+      }
+      pos += 1;
+    });
+  }
+})();
+const at = (no, part) => {      // position of the caret right after this piece of a line
+  const i = rows.findIndex(r => r.no === no); if (!part) return rows[i].start;
+  for (let j = i; j < rows.length; j++) { const k = rows[j].text.indexOf(part); if (k >= 0) return rows[j].start + k + part.length; }
+};
+const TYPE = [[0, at(326) - 8], [4, at(326, 'PAPER_LIGHT), n')], [12, at(326, '1')], [20, at(327, 'smoothstep(0.')], [28, at(327, '0.99, s))')],
+  [36, at(328, '(grid)')], [44, at(330) - 7], [60, at(332) - 2], [66, at(332, ', 24):')], [74, at(334) - 12], [82, at(335) - 7], [88, at(335, 'nrm[part][mask],')],
+  [96, at(335, 'order[part][mask])')], [105, at(337) - 7], [112, at(338) - 7], [130, at(238) - 1], [150, at(239) + 2], [230, at(248, '1.0, ns')], [300, at(256) - 3], [310, at(257, 'np.stack([')],
+  [380, at(263, 'smoothstep(0.70,')], [402, at(264, 'np.ones(pos.shape[:2],')], [449, at(418, '0.06 * np')], [460, at(418, '0.06 * np') + 6]];
+const typed = f => interp(f, TYPE.map(t => t[0]), TYPE.map(t => t[1]));
+const rowAt = p => { let i = 0; while (i + 1 < rows.length && rows[i + 1].start - (rows[i + 1].no ? rows[i + 1].col : 0) <= p) i++; return i; };
+const page = document.createElement('canvas'), px = page.getContext('2d'), t2 = tx.getContext('2d');
+let S = 1;
+function paintCode() {
+  page.width = Math.ceil(690 * S); page.height = Math.ceil(rows.length * LINE * S); px.scale(S, S); px.textBaseline = 'middle';
+  px.font = `14.5px ${FONT}`; const k = CHAR / px.measureText('0').width;
+  rows.forEach((r, i) => {
+    const y = (i + .5) * LINE; const put = (s, x, c) => { px.save(); px.translate(x, y); px.scale(k, 1); px.fillStyle = c; px.fillText(s, 0, 0); px.restore(); };
+    if (r.no) put(String(r.no), 45, PAL.no);
+    [...r.text].forEach((ch, j) => { if (ch !== ' ') put(ch, 85 + (r.col + j) * CHAR, PAL[r.colors[j]]); });
+  });
+}
+function drawCode(f) {
+  t2.setTransform(1, 0, 0, 1, 0, 0); t2.clearRect(0, 0, tx.width, tx.height);
+  t2.setTransform(S, 0, 0, S, 0, 0); t2.textBaseline = 'middle'; t2.globalAlpha = 1;
+  t2.fillStyle = '#e9e9e9'; t2.save();
+  if (CLEAN) { t2.font = `34px ${FONT}`; t2.textAlign = 'center'; const w = t2.measureText(TITLE).width; t2.translate(W / 2, 150); if (w > 660) t2.scale(660 / w, 660 / w); }
+  else { t2.font = `20px ${FONT}`; t2.translate(37, 808); t2.scale(11 / t2.measureText('0').width, 1); }
+  t2.fillText(TITLE, 0, 0); t2.restore(); if (CLEAN) return;
+  const p = typed(f), cur = rowAt(p); let scroll = 0;
+  for (let i = 0; i < 8; i++) scroll += rowAt(typed(f - i)) / 8;
+  for (let i = Math.max(0, cur - 22); i <= Math.min(cur + 1, rows.length - 1); i++) {
+    const r = rows[i], y = 1229 - (scroll - i) * LINE, a = clamp((y - 836) / 38) ** 1.5; if (a <= 0) continue;
+    const len = clamp(p - r.start, 0, r.text.length), sy = i * LINE * S, sh = LINE * S, right = 85 + (r.col + Math.floor(len)) * CHAR;
+    if (r.no) { t2.globalAlpha = a * clamp((p - r.start + r.col + 6) / 6); t2.drawImage(page, 40 * S, sy, 40 * S, sh, 40, y - LINE / 2, 40, LINE); }
+    if (len > 0) { t2.globalAlpha = a; t2.drawImage(page, 84 * S, sy, (right - 84) * S, sh, 84, y - LINE / 2, right - 84, LINE); }
+    if (i === cur) { t2.globalAlpha = 1; t2.fillStyle = '#f2f2f2'; t2.fillRect((p < r.start ? 85 + Math.max(0, r.col + Math.floor(p - r.start)) * CHAR : right) + .5, y - 8, 4.2, 15); }
+  }
+}
+
+// ---------- frame ----------
+function use(p, view, cam, f) {
+  gl.useProgram(p.p); gl.uniformMatrix3fv(p.u.uView, false, view); gl.uniform4f(p.u.uCam, cam[1], cam[2], cam[3], 0); gl.uniform1f(p.u.uFrame, f);
+}
+const ONE = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+function lilyUniforms(p) {
+  gl.uniformMatrix3fv(p.u.uLily, false, lilyFrames); gl.uniform3fv(p.u.uAxis, lilyAxes); gl.uniform4fv(p.u.uInfo, lilyInfo);
+}
+let frozen = false;           // the last frame of the film waits here while its cells are in the name
+function drawName(age) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.disable(gl.DEPTH_TEST);
+  gl.clearColor(5 / 255, 5 / 255, 5 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(nameP.p); gl.uniform1f(nameP.u.uAge, age); gl.uniform1f(nameP.u.uLod, Math.max(0, Math.log2(48 / (CH * S)) - .4)); gl.bindVertexArray(empty);
+  gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COLS * ROWS); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+  drawCode(450);
+}
+function draw(time) {
+  const t = time % LOOP, named = NAME && t >= FILM;
+  if (named && frozen) return drawName(t - FILM);
+  drawFilm(named ? 450 : t * FPS); frozen = !!named;
+  if (named) { gather(); drawName(t - FILM); }
+}
+function drawFilm(f) {
+  const  cam = camera(f), a = cam[0] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  // columns of tilt * turn
+  const view = new Float32Array([c, s * ST, -s * CT, 0, CT, ST, s, -c * ST, c * CT]);
+  updateCurves(f);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFb); gl.viewport(0, 0, ...TG); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (f > 20) {
+    use(solidP, view, cam, f); gl.uniformMatrix3fv(solidP.u.uModel, false, ONE); gl.uniform3f(solidP.u.uMove, 0, 0, 0);
+    gl.bindVertexArray(solid.v); gl.drawElements(gl.TRIANGLES, solid.count, gl.UNSIGNED_INT, 0);
+  }
+  if (f > 68) {
+    use(roseP, view, cam, f); gl.uniform3fv(roseP.u.uAxis, lilyAxes); gl.bindVertexArray(rose.v); gl.drawElementsInstanced(gl.TRIANGLES, rose.count, gl.UNSIGNED_INT, 0, DATA.roses.length);
+    use(petalP, view, cam, f); lilyUniforms(petalP); gl.bindVertexArray(petals.v); gl.drawElements(gl.TRIANGLES, petals.count, gl.UNSIGNED_INT, 0);
+    use(stamenP, view, cam, f); lilyUniforms(stamenP); gl.bindVertexArray(stamens.v); gl.drawElementsInstanced(gl.TRIANGLES, stamens.count, gl.UNSIGNED_INT, 0, 9);
+  }
+  const fly = flyPose(f, cam), w = wingAngle(f);
+  use(wingP, ONE, cam, f); gl.uniformMatrix3fv(wingP.u.uModel, false, fly.m); gl.uniform3fv(wingP.u.uMove, fly.t); gl.bindVertexArray(wing.v);
+  for (const k of [1, -1]) { gl.uniform3f(wingP.u.uWing, Math.cos(w), Math.sin(w), k); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0); }
+  use(solidP, ONE, cam, f); gl.uniformMatrix3fv(solidP.u.uModel, false, fly.m); gl.uniform3fv(solidP.u.uMove, fly.t); gl.bindVertexArray(body.v); gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
+
+  gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, cellFb); gl.viewport(0, 0, COLS, ROWS); gl.useProgram(cellP.p); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(textP.p);
+  gl.uniform2f(textP.u.uSize, cv.width, cv.height); gl.uniform1f(textP.u.uLod, Math.max(0, Math.log2(48 / (CH * S)) - .4)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (f < 100) {
+    use(dustP, view, cam, f); gl.uniform1f(dustP.u.uScale, S); gl.uniform1f(dustP.u.uAspect, ROWS * CH / H);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(dust.v); gl.drawArrays(gl.POINTS, 0, dust.count); gl.disable(gl.BLEND);
+  }
+  drawCode(f);
+}
+function resize() {
+  const k = Math.min(innerWidth / W, innerHeight / H), w = W * k, h = H * k, d = Math.min(devicePixelRatio || 1, 1080 / w);
+  box.style.width = w + 'px'; box.style.height = h + 'px';
+  const cw = Math.max(1, Math.round(w * d)), ch = Math.round(cw * H / W);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = tx.width = cw; cv.height = tx.height = ch; S = cw / W; paintCode(); }
+}
+addEventListener('resize', () => { resize(); if (window.still) draw(clock); });
+// ---------- song ----------
+// The film and the song start together. Where sound needs a touch first, the film waits for it.
+const song = new Audio('song.m4a'), hint = document.getElementById('hint');
+song.loop = true; song.preload = 'auto';
+let running = false, silent = false;
+const run = () => { running = true; hint.classList.remove('on'); };
+const loaded = new Promise(done => { for (const e of ['canplaythrough', 'error']) song.addEventListener(e, done, {once: true}); setTimeout(done, 3000); });
+async function begin() {
+  await loaded;
+  if (song.error) { silent = true; return run(); }          // no song: show the film anyway
+  try { await song.play(); song.currentTime = 0; run(); }
+  catch (e) { if (e.name === 'NotAllowedError') hint.classList.add('on'); else { silent = true; run(); } }
+}
+hint.addEventListener('click', async () => {
+  try { song.currentTime = 0; await song.play(); } catch (e) { silent = true; }
+  run();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) song.pause(); else if (running && !silent) song.play().catch(() => {});
+});
+
+window.still = false; let clock = 0, last = 0;
+window.seek = t => { window.still = true; clock = t; draw(t); };
+function tick(now) {
+  if (!window.still) { const dt = Math.min((now - last) / 1000, .1); last = now;
+    if (running && !document.hidden) {
+      clock += dt * SPEED;
+      if (clock >= LOOP) { clock %= LOOP; if (!NAME && SPEED === 1 && !silent) song.currentTime = clock; }   // equal lengths stay together
+    }
+    draw(clock);
+  }
+  requestAnimationFrame(tick);
+}
+ resize(); draw(0); window.ready = true;
+requestAnimationFrame(t => { last = t; tick(t); });
+begin();
+
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    const tg = window.Telegram && window.Telegram.WebApp; if (!tg) return;
+    for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor('#050505'), () => tg.setBackgroundColor('#050505'), () => tg.disableVerticalSwipes()]) try { f(); } catch (e) {}
+  };
+  document.head.appendChild(script);
+}
+</script>
+</body>
+</html>
