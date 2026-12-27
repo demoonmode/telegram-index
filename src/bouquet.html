@@ -846,7 +846,7 @@ function tick(now) {
   if (!window.still) { const dt = Math.min((now - last) / 1000, .1); last = now;
     if (running && !document.hidden) {
       clock += dt * SPEED;
-      if (clock >= LOOP) { clock %= LOOP; if (!NAME && SPEED === 1 && !silent) song.currentTime = clock; }   // equal lengths stay together
+      if (clock >= LOOP) { clock %= LOOP; if (!silent) song.currentTime = clock; }   // every round starts with the song
     }
     draw(clock);
   }
