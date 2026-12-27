@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000">
 <title>это ты</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name> or go-<name>-clean
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?$/.exec(RAW);
+if (GO && !["heart","fuck","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "poop") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
@@ -41,7 +48,7 @@ const LOOP = 15, BREAK = 10.6;       // seconds per cycle; when the shape falls 
 const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
 
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
-const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const START = GO ? (GO[2] ? "clean" : "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
 
 // The text can be replaced: ?t=... in a browser, startapp=<base64url of UTF-8> in Telegram

@@ -14,15 +14,17 @@
 | `letter` | письмо, из которого вылетает сердце | https://t.me/fundownbot/letter |
 | `butterfly` | бабочка, машет крыльями | https://t.me/fundownbot/butterfly |
 | `forever` | два сердца бегут по бесконечности | https://t.me/fundownbot/forever |
-| `kiss` | два призрака целуются | https://t.me/fundownbot/kiss |
-| `bear` | мишка обнимает сердце | https://t.me/fundownbot/bear |
-| `moon` | спящая луна в колпаке | https://t.me/fundownbot/moon |
-| `duck` | утка в тёмных очках | https://t.me/fundownbot/duck |
-| `pizza` | пицца, которую кусают | https://t.me/fundownbot/pizza |
+| `kiss` | два призрака целуются | https://t.me/fundownbot/letter?startapp=go-kiss |
+| `bear` | мишка обнимает сердце | https://t.me/fundownbot/letter?startapp=go-bear |
+| `moon` | спящая луна в колпаке | https://t.me/fundownbot/letter?startapp=go-moon |
+| `duck` | утка в тёмных очках | https://t.me/fundownbot/letter?startapp=go-duck |
+| `pizza` | пицца, которую кусают | https://t.me/fundownbot/letter?startapp=go-pizza |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
 Без окна с кодом: `.../heart/?clean`, в Telegram `https://t.me/fundownbot/heart?startapp=clean`.
+
+Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 
 ## Как добавить новую
 
