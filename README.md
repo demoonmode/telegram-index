@@ -24,7 +24,7 @@
 
 Без окна с кодом: `.../heart/?clean`, в Telegram `https://t.me/fundownbot/heart?startapp=clean`.
 
-Свои надпись сверху и слова фигуры: `.../bear/?t=для Маши&w=скучаю`, в Telegram `letter?startapp=go-bear-t<base64url от "надпись\nслова">`.
+Свои надпись сверху и слова фигуры: `.../bear/?t=для Маши&w=скучаю`, в Telegram `letter?startapp=go-bear-t<base64url от "надпись\nслова\nимя">`. С именем (`&n=Маша`) фигура рассыпается и собирается в это имя, без него просто рассыпается.
 
 Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 

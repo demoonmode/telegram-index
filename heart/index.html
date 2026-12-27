@@ -44,7 +44,7 @@ if (GO && GO[1] !== "heart") { document.documentElement.style.display = "none"; 
 "use strict";
 // ---------- settings ----------
 const SHAPE = {"title":"люблю тебя","word":"люблю тебя","wind":[0,-1],"burst":0,"sway":0.55,"turn":0.9};             // title, word, wind, burst, sway, turn
-const LOOP = 15, BREAK = 10.6;       // seconds per cycle; when the shape falls apart
+const BREAK = 10.6;                  // when the shape falls apart, seconds from the start of a cycle
 const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
 
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
@@ -52,16 +52,17 @@ const START = GO ? (GO[2] ? "clean-" : "") + (GO[3] || "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
 
 // The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
-// The first line is the title, the second is the word on the shape; a single line is used for both.
+// Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
 function ownText() {
   try {
     let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
     if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
-    const [title, word = title] = (t || "").split("\n").concat(new URLSearchParams(location.search).get("w") ?? []).map(x => Array.from(x.replace(/\s+/g, " ").trim()).slice(0, 40).join(""));
-    return [title, word];
-  } catch (e) { return ["", ""]; }
+    const lines = (t || "").split("\n"), q = new URLSearchParams(location.search), clean = (x, max) => Array.from((x || "").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+    return [clean(lines[0], 40), clean(q.get("w") ?? lines[1] ?? lines[0], 40), clean(q.get("n") ?? lines[2], 24)];
+  } catch (e) { return ["", "", ""]; }
 }
-const [OWN, OWNWORD] = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
+const [OWN, OWNWORD, NAME] = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
+const LOOP = NAME ? 20.6 : 15, NAME_BREAK = 17;   // seconds per cycle; when the name falls apart
 const SAYS = SHAPE.says && SHAPE.says.map(([at, till, text], i, all) => [at, till, OWN && i === all.length - 1 ? OWN : text]);   // lines that replace each other; the last one can be your own
 const WORD = Array.from((!SAYS && OWNWORD || SHAPE.word).toLowerCase() + " "), SIGNS = [".", ":", "*"];   // signs fill the spaces
 const GLYPHS = WORD.map(c => c === " " ? "*" : c).concat(SIGNS);
@@ -116,19 +117,28 @@ void main() {
 const LETTER_VS = HEAD + `
 uniform sampler2D tex; uniform ivec2 grid; uniform vec2 cell, origin, res, center, wind, wavePos; uniform float R, age, T, burst, waveAge; uniform int word; uniform float sign_[64];
 out vec2 uv; out vec3 tint; out float dotty; flat out float glyph; out float alpha;
+uniform highp usampler2D goal; uniform float named, nameAge;   // where a letter goes when the name is gathered
 void main() {
-  int id = gl_InstanceID; ivec2 g = ivec2(id % grid.x, id / grid.x); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), G = vec2(g);
+  int layer = gl_InstanceID / (grid.x * grid.y), id = gl_InstanceID % (grid.x * grid.y); ivec2 g = ivec2(id % grid.x, id / grid.x); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), G = vec2(g);
   vec4 c = texelFetch(tex, ivec2(g.x, grid.y - 1 - g.y), 1);
   gl_Position = vec4(2., 2., 0., 1.); uv = q; dotty = 0.; alpha = 1.; glyph = 0.; tint = vec3(0.);
-  if (c.a < .45) return;
-  c.rgb /= c.a; float lum = max(c.r, max(c.g, c.b)); int w = (g.x + g.y * 3) % word;
+  uvec4 to = named > .5 ? texelFetch(goal, ivec2(g.x, g.y + layer * grid.y), 0) : uvec4(0u); bool chosen = to.a > 0u;
+  if (chosen ? c.a < .02 && age <= 0. : c.a < .45 || layer > 0) return;
+  c.rgb /= max(c.a, .05); float lum = max(c.r, max(c.g, c.b)); int w = (g.x + g.y * 3) % word;
   glyph = sign_[w] > .5 ? float(word) + (lum < .25 ? 0. : lum < .6 ? 1. : 2.) : float(w);
-  vec2 pos = origin + (G + .5) * cell, off = vec2(0.); float a1 = hash(G), a2 = hash(G + 17.3), a3 = hash(G + 41.7), size = 1., boost = 1.;
+  vec2 pos = origin + (G + .5) * cell, off = vec2(0.); float a1 = hash(G), a2 = hash(G + 17.3), a3 = hash(G + 41.7), size = 1., boost = 1., old = age;
+  if (chosen) {                                 // fly to a place in the name, then fall apart from there
+    vec2 at = origin + (vec2(to.xy) + .5) * cell; float e = clamp((age - a1 * .7) / (1.7 + a2 * .8), 0., 1.), arc = sin(e * 3.1416); e = e * e * (3. - 2. * e);
+    pos = mix(pos, at, e) + R * arc * (wind * .16 + vec2(sin(a3 * 6.3 + age * 1.7), cos(a3 * 6.3 + age * 1.3)) * (.08 + .16 * a2));
+    if (e > .5) { ivec2 n = ivec2(to.xy); w = (n.x + n.y * 3) % word; glyph = sign_[w] > .5 ? float(word) + 2. : float(w); }
+    c.rgb = mix(c.rgb, mix(c.rgb / max(lum, .05), vec3(1.), .3) * .92, e); dotty = smoothstep(.15, .6, arc) * .85; size = mix(1., .55 + .45 * a3, dotty); boost += dotty * .5;
+    old = nameAge;
+  }
   vec2 dw = pos - wavePos; float ring = exp(-pow((length(dw) / R - waveAge * 1.9) * 7., 2.)) * exp(-waveAge * 1.7);   // after a tap
   off += dw / (length(dw) + 1.) * ring * R * .18; boost += ring;
-  if (age > 0.) {
+  if (old > 0.) {
     vec2 out_ = (pos - center) / R; vec2 dir = length(wind) > .01 ? normalize(wind) : vec2(0.);
-    float delay = clamp(.5 - dot(out_, dir) * .6, 0., 1.) * (burst > .5 ? .15 : .9) + a1 * .25, a = age - delay;
+    float delay = clamp(.5 - dot(out_, dir) * .6, 0., 1.) * (burst > .5 ? .15 : .9) + a1 * .25, a = old - delay;
     if (a > 0.) {
       float life = 1.2 + a2 * 1.3, f = 1. - a / life; if (f <= 0.) return;
       off += R * (wind * (.12 + a2 * .5) * a * a + burst * out_ * (.5 + a2) * (1. - exp(-a * 2.2)) + vec2(sin(a * 3.4 + a3 * 6.3), cos(a * 2.7 + a3 * 6.3) - cos(a3 * 6.3)) * .06 * a);
@@ -186,7 +196,7 @@ function use(prog, dst, values, tex) {
 }
 
 // ---------- layout ----------
-let maxDpr = 3, D = 1, cols, rows, cw, ch, x0, y0, cx, cy, R, shape, blur, atlas;
+let goal = null, places = [], tied = -1, maxDpr = 3, D = 1, cols, rows, cw, ch, x0, y0, cx, cy, R, shape, blur, atlas;
 function layout() {
   const W = innerWidth, H = innerHeight; if (!W || !H) return;
   D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
@@ -203,8 +213,36 @@ function layout() {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
   for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.LINEAR);
   for (const n of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, n, gl.CLAMP_TO_EDGE);
-  gl.useProgram(P.letter.p); gl.uniform1i(P.letter.u.atlas, 1); gl.uniform2i(P.letter.u.grid, cols, rows); gl.uniform1i(P.letter.u.word, WORD.length);
+  tied = -1; if (NAME) places = nameCells(); gl.useProgram(P.letter.p); gl.uniform1i(P.letter.u.goal, 2); gl.uniform1i(P.letter.u.atlas, 1); gl.uniform2i(P.letter.u.grid, cols, rows); gl.uniform1i(P.letter.u.word, WORD.length);
   gl.uniform1fv(P.letter.u.sign_, Float32Array.from({ length: 64 }, (_, i) => WORD[i] === " " ? 1 : 0));
+}
+
+// ---------- the name ----------
+// Cells of the letter grid covered by the name, written as large as it fits, in one or two lines
+function nameCells() {
+  const c = document.createElement("canvas"), a = c.getContext("2d", { willReadFrequently: true }), k = 4, w = cols * k, h = Math.round(rows * k * ch / cw); c.width = w; c.height = h;
+  const words = NAME.split(" "); let best = [NAME], font = 0;
+  const fit = lines => { a.font = '900 100px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif'; return Math.min(w * .96 / Math.max(...lines.map(l => a.measureText(l).width)) * 100, h * .42, h * .8 / lines.length); };
+  for (let i = words.length; i > 0; i--) { const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")].filter(Boolean), f = fit(lines); if (f > font * 1.15) { font = f; best = lines; } }
+  a.font = `900 ${font}px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif`; a.textAlign = "center"; a.textBaseline = "middle";
+  best.forEach((l, i) => a.fillText(l, w / 2, h / 2 + (i - (best.length - 1) / 2) * font * 1.02));
+  const d = a.getImageData(0, 0, w, h).data, cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let sum = 0, n = 0; for (let v = Math.floor(y * h / rows); v < Math.floor((y + 1) * h / rows); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
+    if (sum > n * 115) cells.push([x, y]);
+  }
+  return cells;
+}
+// Give every cell of the name a letter of the shape; called once per cycle, when the shape falls apart
+function gather() {
+  const px = new Uint8Array(shape.w * shape.h * 4), from = [], to = places, map = new Uint8Array(cols * rows * 2 * 4), mixed = l => l.map(p => [p[0] + Math.random() * 6, p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.readPixels(0, 0, shape.w, shape.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = ((rows - 1 - y) * 2 * shape.w + x * 2) * 4, j = i + shape.w * 4; if (px[i + 3] + px[i + 7] + px[j + 3] + px[j + 7] > 500) from.push([x, y]); }
+  const a = mixed(from), b = mixed(to);
+  if (a.length) b.forEach((p, i) => { const [x, y] = a[Math.floor((i + .5) * a.length / b.length)]; let at = (y * cols + x) * 4; if (map[at + 3]) at += cols * rows * 4; map.set([p[0], p[1], 0, 255], at); });
+  if (goal) gl.deleteTexture(goal); goal = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, goal); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8UI, cols, rows * 2, 0, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, map);
+  for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.NEAREST);
 }
 
 // ---------- touch: drag turns the shape, a tap sends a wave ----------
@@ -287,13 +325,14 @@ function draw(time, dt) {
     use(P.shape, shape, { T: ft, grow, soft: SHAPE.soft ? 1 : 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  const cycle = Math.floor(time / LOOP), named = NAME && age > 0; if (named && tied !== cycle) { gather(); tied = cycle; }
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shape.tex); gl.generateMipmap(gl.TEXTURE_2D);
   use(P.blur, blur, { px: [1 / shape.w, 1 / shape.h] }, shape.tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
   use(P.glow, null, { area: [x0 / canvas.width, 1 - (y0 + rows * ch) / canvas.height, cols * cw / canvas.width, rows * ch / canvas.height], power: (SHAPE.soft ? .3 : .55) * Math.max(0, 1 - Math.max(0, age) * 1.4), T: time }, blur.tex);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length }, shape.tex);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows);
+  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, named: named ? 1 : 0, nameAge: t - NAME_BREAK, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length }, shape.tex);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows * (named ? 2 : 1));
 }
 let timer, last = 0, slow = 0, count = 0;
 addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(layout, 120); });
