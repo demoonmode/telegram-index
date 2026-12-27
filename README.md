@@ -11,6 +11,14 @@
 | `cat` | кот, моргает и дёргает ухом | https://t.me/fundownbot/cat |
 | `skull` | ржущий череп | https://t.me/fundownbot/skull |
 | `poop` | весёлая какашка | https://t.me/fundownbot/poop |
+| `letter` | письмо, из которого вылетает сердце | https://t.me/fundownbot/letter |
+| `butterfly` | бабочка, машет крыльями | https://t.me/fundownbot/butterfly |
+| `forever` | два сердца бегут по бесконечности | https://t.me/fundownbot/forever |
+| `kiss` | два призрака целуются | https://t.me/fundownbot/kiss |
+| `bear` | мишка обнимает сердце | https://t.me/fundownbot/bear |
+| `moon` | спящая луна в колпаке | https://t.me/fundownbot/moon |
+| `duck` | утка в тёмных очках | https://t.me/fundownbot/duck |
+| `pizza` | пицца, которую кусают | https://t.me/fundownbot/pizza |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
@@ -18,6 +26,6 @@
 
 ## Как добавить новую
 
-1. Описать фигуру в `src/shapes.mjs` и запустить `node src/build.mjs`, либо положить готовый `index.html` в свою папку.
+1. Описать фигуру в `src/shapes.mjs` (яркие) или `src/quiet.mjs` (приглушённые, `soft: 1`) и запустить `node src/build.mjs`, либо положить готовый `index.html` в свою папку.
 2. Добавить `app-picture.png` (640x360) и карточку в `src/gallery.mjs`, запустить `node src/gallery.mjs`.
 3. В @BotFather: `/newapp`, выбрать бота, указать `https://demoonmode.github.io/telegram-index/<папка>/` и короткое имя.

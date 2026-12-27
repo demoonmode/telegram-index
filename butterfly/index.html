@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>ты мне нравишься</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #title { position: fixed; top: 20px; left: 16px; right: 16px; text-align: center; pointer-events: none;
+    font: 300 16px/1.3 Inter, "SF Pro Display", Roboto, system-ui, sans-serif; letter-spacing: .03em; color: #e6e0e3; }
+  #caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 3px; vertical-align: -.16em; background: #e6e0e3; }
+  #panel { position: fixed; left: 10px; right: 10px; bottom: calc(6px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto;
+    height: 158px; border-radius: 13px; overflow: hidden; background: #0d0e13; border: 1px solid #1c1a22;
+    font: 9.2px/14.5px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace; transition: transform .45s, opacity .35s; }
+  #panel.hidden { transform: translateY(115%); opacity: 0; pointer-events: none; }
+  #bar { height: 34px; display: flex; align-items: center; gap: 5px; padding-left: 12px; color: #6d6c75; }
+  #bar i { width: 9px; height: 9px; border-radius: 50%; } #bar span { margin-left: 9px; }
+  #close { margin-left: auto; width: 44px; height: 34px; border: 0; background: none; color: #85878e; font-size: 19px; cursor: pointer; }
+  #view { height: 122px; overflow: hidden; border-top: 1px solid #16171d; }
+  #code { will-change: transform; } .ln { height: 14.5px; white-space: pre; color: #c6c8ce; } .ln.on { background: #171925; }
+  .ln b { display: inline-block; width: 17px; margin-right: 9px; text-align: right; font-weight: 400; color: #373a43; } .ln.on b { color: #a9abb5; }
+  .k { color: #dc5a94; } .f { color: #64a8e6; } .n { color: #dd9a4e; } .s { color: #93c47d; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><span id="typed"></span><i id="caret"></i></div>
+<div id="panel">
+  <div id="bar"><i style="background:#f0524f"></i><i style="background:#eda21f"></i><i style="background:#27b53c"></i>
+    <span>butterfly.py — main()</span><button id="close" aria-label="Скрыть код">×</button></div>
+  <div id="view"><div id="code"></div></div>
+</div>
+<script>
+"use strict";
+// ---------- settings ----------
+const SHAPE = {"title":"ты мне нравишься","word":"бабочки в животе","wind":[0.7,-0.8],"burst":0,"sway":0.25,"turn":0.8,"soft":1};             // title, word, wind, burst, sway, turn
+const LOOP = 15, BREAK = 10.6;       // seconds per cycle; when the shape falls apart
+const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
+
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+
+// The text can be replaced: ?t=... in a browser, startapp=<base64url of UTF-8> in Telegram
+function ownText() {
+  try {
+    let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
+    if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+    return Array.from((t || "").replace(/\s+/g, " ").trim()).slice(0, 40).join("");
+  } catch (e) { return ""; }
+}
+const OWN = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
+const WORD = Array.from((OWN || SHAPE.word).toLowerCase() + " "), SIGNS = [".", ":", "*"];   // signs fill the spaces
+const GLYPHS = WORD.map(c => c === " " ? "*" : c).concat(SIGNS);
+document.title = OWN || SHAPE.title;
+
+// ---------- shaders ----------
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+const FULL = HEAD + `out vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+// The 3D shape: a ray for every quarter of a letter, about 30 000 rays a frame
+const SHAPE_FS = HEAD + `
+in vec2 uv; out vec4 o; uniform float T, grow; uniform vec2 turn; uniform vec2 span; uniform float soft;
+const float PI = 3.14159265;
+mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+float ball(vec3 p, vec3 r) { float k = length(p / r); return k * (k - 1.) / max(length(p / (r * r)), 1e-4); }
+float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+float stick(vec3 p, vec3 a, vec3 b, float ra, float rb) { vec3 q = p - a, d = b - a; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(ra, rb, h); }
+float ring(vec3 p, float R, float r) { return length(vec2(length(p.xz) - R, p.y)) - r; }
+vec2 near(vec2 a, vec2 b) { return a.x < b.x ? a : b; }
+float fold() { return .5 + .5 * sin(T * 5.) * (.55 + .45 * sin(T * .9)); }
+vec3 wing(vec3 p) { vec3 s = vec3(abs(p.x), p.yz); s.xz *= rot(-.8 * fold()); return s; }
+vec3 place(vec3 p) { p.y -= .06 * sin(T * 5. - 1.); p.xy *= rot(.16 * sin(T * .8)); p.yz *= rot(.25); return p / 1.08; }
+vec2 map(vec3 p) {
+  p = place(p); vec3 s = wing(p), a = s - vec3(.47, .3, 0.), b = s - vec3(.33, -.31, 0.); a.xy *= rot(.62); b.xy *= rot(-.7);
+  float d = box(vec3(0., 0., a.z), vec3(0., 0., .012), .012), u = (length(a.xy / vec2(.56, .34)) - 1.) * .34, l = (length(b.xy / vec2(.42, .29)) - 1.) * .29;
+  d = max(d, smin(u, l, .13)) * .75; vec2 r = vec2(d, 1.);
+  vec3 q = vec3(abs(p.x), p.yz); float body = min(stick(p, vec3(0., .3, .03), vec3(0., -.42, .03), .085, .05), ball(p - vec3(0., .38, .04), vec3(.1)));
+  body = min(body, stick(q, vec3(.03, .42, .05), vec3(.2, .74, .08), .026, .03)); return near(r, vec2(body, 2.)); }
+vec3 paint(float m, vec3 p) { if (m > 1.5) return vec3(.75, .6, .85); p = place(p); vec3 s = wing(p), a = s - vec3(.47, .3, 0.), b = s - vec3(.33, -.31, 0.); a.xy *= rot(.62); b.xy *= rot(-.7);
+  float u = length(a.xy / vec2(.56, .34)), l = length(b.xy / vec2(.42, .29)), e = min(u, l); if (e > .86) return vec3(.38, .14, .42);
+  if (length(a.xy - vec2(.26, .02)) < .1 || length(b.xy - vec2(.16, .0)) < .09) return vec3(.98, .8, .9);
+  return abs(fract(atan(s.y - .0, s.x) * 3.2) - .5) < .07 && e > .35 ? vec3(.42, .12, .36) : mix(vec3(.95, .4, .66), vec3(.62, .3, .82), smoothstep(.2, .8, e)); }
+vec2 scene(vec3 p) { p.yz *= rot(turn.y); p.xz *= rot(turn.x); vec2 d = map(p / grow); return vec2(d.x * grow, d.y); }
+void main() {
+  vec3 ro = vec3(0., 0., 5.), rd = normalize(vec3((uv * 2. - 1.) * span, 0.) - ro); float t = 3.4; vec2 h = vec2(1., 0.); bool hit = false;
+  for (int i = 0; i < 64 && t < 6.6; i++) { h = scene(ro + rd * t); if (h.x < .003) { hit = true; break; } t += h.x * .8; }
+  if (!hit) { o = vec4(0.); return; }
+  vec3 p = ro + rd * t, n = vec3(0.);
+  for (int i = 0; i < 4; i++) { vec3 e = .5773 * (2. * vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.); n += e * scene(p + e * .006).x; }
+  n = normalize(n);
+  float ao = 1.; for (int i = 1; i < 4; i++) { float k = float(i) * .07; ao -= max(0., k - scene(p + n * k).x) * 2.2; }
+  vec3 q = p; q.yz *= rot(turn.y); q.xz *= rot(turn.x); vec3 base = paint(h.y, q / grow);
+  vec3 L = normalize(vec3(-.5, .65, .75)); float d = max(dot(n, L), 0.), s = pow(max(dot(reflect(-L, n), -rd), 0.), 22.), rim = pow(1. - max(dot(n, -rd), 0.), 2.);
+  vec3 c = base * (.13 + .95 * d + .22 * rim) * clamp(ao, .12, 1.) + vec3(1., .95, .96) * s * .75;
+  if (soft > .5) {                   // quiet look: flat relief, dark edges, pale patches, no shine
+    float v = max(dot(n, -rd), 0.), k = hash(floor(gl_FragCoord.xy / 2.));
+    c = base * (.24 + .92 * d) * (.88 + .24 * k);
+    c = mix(c, mix(base, vec3(1., .96, .98), .62), smoothstep(.8, .95, d) * .8) * (.5 + .5 * smoothstep(.1, .6, v)) * clamp(ao, .3, 1.);
+  }
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+// Letters: each one takes its color from the shape and can fly away
+const LETTER_VS = HEAD + `
+uniform sampler2D tex; uniform ivec2 grid; uniform vec2 cell, origin, res, center, wind, wavePos; uniform float R, age, T, burst, waveAge; uniform int word; uniform float sign_[64];
+out vec2 uv; out vec3 tint; out float dotty; flat out float glyph; out float alpha;
+void main() {
+  int id = gl_InstanceID; ivec2 g = ivec2(id % grid.x, id / grid.x); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), G = vec2(g);
+  vec4 c = texelFetch(tex, ivec2(g.x, grid.y - 1 - g.y), 1);
+  gl_Position = vec4(2., 2., 0., 1.); uv = q; dotty = 0.; alpha = 1.; glyph = 0.; tint = vec3(0.);
+  if (c.a < .45) return;
+  c.rgb /= c.a; float lum = max(c.r, max(c.g, c.b)); int w = (g.x + g.y * 3) % word;
+  glyph = sign_[w] > .5 ? float(word) + (lum < .25 ? 0. : lum < .6 ? 1. : 2.) : float(w);
+  vec2 pos = origin + (G + .5) * cell, off = vec2(0.); float a1 = hash(G), a2 = hash(G + 17.3), a3 = hash(G + 41.7), size = 1., boost = 1.;
+  vec2 dw = pos - wavePos; float ring = exp(-pow((length(dw) / R - waveAge * 1.9) * 7., 2.)) * exp(-waveAge * 1.7);   // after a tap
+  off += dw / (length(dw) + 1.) * ring * R * .18; boost += ring;
+  if (age > 0.) {
+    vec2 out_ = (pos - center) / R; vec2 dir = length(wind) > .01 ? normalize(wind) : vec2(0.);
+    float delay = clamp(.5 - dot(out_, dir) * .6, 0., 1.) * (burst > .5 ? .15 : .9) + a1 * .25, a = age - delay;
+    if (a > 0.) {
+      float life = 1.2 + a2 * 1.3, f = 1. - a / life; if (f <= 0.) return;
+      off += R * (wind * (.12 + a2 * .5) * a * a + burst * out_ * (.5 + a2) * (1. - exp(-a * 2.2)) + vec2(sin(a * 3.4 + a3 * 6.3), cos(a * 2.7 + a3 * 6.3) - cos(a3 * 6.3)) * .06 * a);
+      dotty = smoothstep(.4, 1.3, a) * .85; size = mix(1., mix(.4, 1., a3 * a3), dotty); alpha = pow(f, 1.3);
+      boost += dotty * (.4 + pow(.5 + .5 * sin(T * (7. + a1 * 9.) + a3 * 6.3), 4.));
+    }
+  }
+  vec2 p = pos + off + (q - .5) * mix(cell, vec2(cell.y), dotty) * size;
+  gl_Position = vec4(p.x / res.x * 2. - 1., 1. - p.y / res.y * 2., 0., 1.); tint = pow(c.rgb, vec3(.85)) * boost * 1.12;
+}`;
+const LETTER_FS = HEAD + `
+in vec2 uv; in vec3 tint; in float dotty, alpha; flat in float glyph; uniform sampler2D atlas; uniform float glyphs; out vec4 o;
+void main() { float m = texture(atlas, vec2((glyph + clamp(uv.x, .003, .997)) / glyphs, uv.y)).a; float a = mix(m, smoothstep(1., .2, length(uv * 2. - 1.)), dotty) * alpha; o = vec4(tint * a, a); }`;
+// Soft light: a small blurred picture of the shape
+const BLUR_FS = HEAD + `
+in vec2 uv; uniform sampler2D tex; uniform vec2 px; out vec4 o;
+void main() { vec3 c = vec3(0.); float n = 0.;
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 d = vec2(x, y); float w = exp(-dot(d, d) * .3); c += w * (textureLod(tex, uv + d * px * 5., 2.6).rgb * .55 + textureLod(tex, uv + d * px * 16., 4.2).rgb * .45); n += w; }
+  vec2 e = smoothstep(0., .1, uv) * smoothstep(0., .1, 1. - uv); o = vec4(c / n * e.x * e.y, 1.); }`;
+const GLOW_FS = HEAD + `
+in vec2 uv; uniform sampler2D tex; uniform vec4 area; uniform float power, T; out vec4 o;
+void main() { vec2 q = (uv - area.xy) / area.zw; vec3 c = all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.))) ? texture(tex, q).rgb * power : vec3(0.);
+  o = vec4(max(c + (c.r + c.g + c.b > .002 ? (hash(gl_FragCoord.xy + fract(T)) - .5) / 170. : 0.), 0.), 1.); }`;
+
+// ---------- WebGL ----------
+const $ = id => document.getElementById(id), canvas = $("c"), panel = $("panel");
+const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
+if (!gl) { $("typed").textContent = "Обнови Telegram, чтобы это увидеть"; throw new Error("WebGL2 is not available"); }
+canvas.addEventListener("webglcontextlost", e => e.preventDefault());
+canvas.addEventListener("webglcontextrestored", () => location.reload());
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return { p, u };
+}
+const P = { shape: program(FULL, SHAPE_FS), letter: program(LETTER_VS, LETTER_FS), blur: program(FULL, BLUR_FS), glow: program(FULL, GLOW_FS) };
+gl.bindVertexArray(gl.createVertexArray());
+function target(w, h, mip) {
+  const tex = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texStorage2D(gl.TEXTURE_2D, mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl.RGBA8, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return { w, h, tex, fb };
+}
+function use(prog, dst, values, tex) {
+  gl.useProgram(prog.p); gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, dst ? dst.w : canvas.width, dst ? dst.h : canvas.height);
+  if (tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); }
+  for (const n in values) { const v = values[n], at = prog.u[n]; if (at) Array.isArray(v) ? gl[`uniform${v.length}f`](at, ...v) : gl.uniform1f(at, v); }
+}
+
+// ---------- layout ----------
+let maxDpr = 3, D = 1, cols, rows, cw, ch, x0, y0, cx, cy, R, shape, blur, atlas;
+function layout() {
+  const W = innerWidth, H = innerHeight; if (!W || !H) return;
+  D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+  const top = 56, free = H - top - (panel.classList.contains("hidden") ? 16 : 172), size = Math.max(120, Math.min(W * 1.0, free, 760)), k = size / 360;
+  cw = Math.max(2, Math.round(CELL[0] * k * D)); ch = Math.max(3, Math.round(CELL[1] * k * D));   // whole pixels keep the text sharp
+  cols = Math.floor(size * D / cw); rows = Math.floor(size * D / ch); cx = W * D / 2; cy = (top + free / 2) * D; R = size * D / 2;
+  x0 = Math.round(cx - cols * cw / 2); y0 = Math.round(cy - rows * ch / 2);
+  for (const t of [shape, blur]) if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+  shape = target(cols * 2, rows * 2, true); blur = target(128, 128, false);
+  const c = document.createElement("canvas"), a = c.getContext("2d"); c.width = cw * GLYPHS.length; c.height = ch;
+  a.font = `700 ${ch * 1.08}px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace`; a.textAlign = "center"; a.fillStyle = "#fff";
+  GLYPHS.forEach((g, i) => { a.save(); a.beginPath(); a.rect(i * cw, 0, cw, ch); a.clip(); a.translate((i + .5) * cw, ch * (g === "*" ? .92 : .8)); a.scale(Math.min(1, cw / (a.measureText(g).width || 1)), 1); a.fillText(g, 0, 0); a.restore(); });
+  if (atlas) gl.deleteTexture(atlas); atlas = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlas);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.LINEAR);
+  for (const n of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, n, gl.CLAMP_TO_EDGE);
+  gl.useProgram(P.letter.p); gl.uniform1i(P.letter.u.atlas, 1); gl.uniform2i(P.letter.u.grid, cols, rows); gl.uniform1i(P.letter.u.word, WORD.length);
+  gl.uniform1fv(P.letter.u.sign_, Float32Array.from({ length: 64 }, (_, i) => WORD[i] === " " ? 1 : 0));
+}
+
+// ---------- touch: drag turns the shape, a tap sends a wave ----------
+if (CLEAN) { panel.classList.add("hidden"); panel.style.display = "none"; }
+const hand = { on: false, x: 0, y: 0, way: 0, spin: 0, speed: 0, tilt: 0 }, wave = { x: 0, y: 0, at: -99 };
+let clock = 0, tg = null;
+canvas.onpointerdown = e => { Object.assign(hand, { on: true, x: e.clientX, y: e.clientY, way: 0 }); try { canvas.setPointerCapture(e.pointerId); } catch (x) {} };
+canvas.onpointermove = e => {
+  if (!hand.on) return; const dx = (e.clientX - hand.x) * D / R, dy = (e.clientY - hand.y) * D / R;
+  hand.way += Math.abs(e.clientX - hand.x) + Math.abs(e.clientY - hand.y); hand.spin += dx * 1.4; hand.speed = hand.speed * .6 + dx * .4;
+  hand.tilt = Math.max(-.7, Math.min(.7, hand.tilt + dy)); hand.x = e.clientX; hand.y = e.clientY;
+};
+canvas.onpointerup = canvas.onpointercancel = e => {
+  if (!hand.on) return; hand.on = false; if (e.type !== "pointerup" || hand.way > 9) return;
+  if (!CLEAN && panel.classList.contains("hidden") && e.clientY > innerHeight - 90) { panel.classList.remove("hidden"); layout(); return; }
+  Object.assign(wave, { x: e.clientX * D, y: e.clientY * D, at: clock }); hand.speed = 0; try { tg.HapticFeedback.impactOccurred("light"); } catch (x) {}
+};
+$("close").onclick = () => { panel.classList.add("hidden"); layout(); };
+
+// ---------- code panel ----------
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const CODE = `from screen import Screen, ease
+
+WORD = %WORD%
+
+def flap(t):
+    return .5 + .5 * wave(t * 5)
+
+def heartbeat(you):
+    return 180 if you.near else 60
+
+def scene(t):
+    fly = Butterfly(where="stomach")
+    fly.wings.fold(flap(t))
+    if you.smile:
+        fly.multiply(100)
+    return fly
+
+def render(screen, t):
+    for x, y, light in scene(t).project(screen):
+        ch = WORD[(x + y * 3) % len(WORD)]
+        screen.put(x, y, ch, soft(light))
+
+def main():
+    screen = Screen(title=%TITLE%)
+    while you.exist:
+        t = screen.time % 15
+        render(screen, t) if t < 10.6 else screen.dissolve()
+        screen.flip(fps=60)
+
+if __name__ == "__main__":
+    main()`.replace("%TITLE%", () => JSON.stringify(TITLE.join(""))).replace("%WORD%", () => JSON.stringify(WORD.join(""))).split("\n");
+const RE = /("(?:[^"\\]|\\.)*")|(#.*)|\b(import|from|def|return|for|in|if|else|while|not|and|or|True|False|class)\b|([A-Za-z_]\w*)(?=\()|(\b\d*\.?\d+\b)/g;
+$("code").innerHTML = CODE.map((l, i) => { let o = "", at = 0; for (const m of l.matchAll(RE)) { o += esc(l.slice(at, m.index)) + `<span class="${m[1] || m[2] ? "s" : m[3] ? "k" : m[4] ? "f" : "n"}">${esc(m[0])}</span>`; at = m.index + m[0].length; } return `<div class="ln"><b>${i + 1}</b>${o + esc(l.slice(at))}</div>`; }).join("");
+const lines = [...$("code").children]; let active = -1, scroll = 0, typed = -1;
+
+// ---------- frame ----------
+function draw(time, dt) {
+  if (!shape) return;
+  const t = time % LOOP, ft = Math.min(t, BREAK), age = t - BREAK;
+  const n = Math.min(TITLE.length, Math.floor(Math.max(0, time - .3) / .12)); if (n !== typed) { typed = n; $("typed").textContent = TITLE.slice(0, n).join(""); }
+  const blink = time % 1.06 < .6 ? "1" : "0"; if ($("caret").style.opacity !== blink) $("caret").style.opacity = blink;
+  const line = CLEAN ? active : Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.5) * CODE.length));
+  if (line !== active) { lines[active]?.classList.remove("on"); lines[line].classList.add("on"); active = line; }
+  if (!CLEAN) { const goal = Math.max(0, Math.min((line - 3.6) * 14.5, CODE.length * 14.5 - 119)); scroll += (goal - scroll) * (1 - Math.exp(-dt * 7)); $("code").style.transform = `translateY(${-scroll.toFixed(2)}px)`; }
+  if (!hand.on) { hand.spin += hand.speed * dt * 26; hand.speed *= Math.exp(-dt * 2.4); hand.spin -= Math.sin(hand.spin) * dt * .5; hand.tilt *= Math.exp(-dt * 1.2); }
+  const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
+  gl.disable(gl.BLEND);
+  if (grow > .02) {
+    use(P.shape, shape, { T: ft, grow, soft: SHAPE.soft ? 1 : 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shape.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  use(P.blur, blur, { px: [1 / shape.w, 1 / shape.h] }, shape.tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  use(P.glow, null, { area: [x0 / canvas.width, 1 - (y0 + rows * ch) / canvas.height, cols * cw / canvas.width, rows * ch / canvas.height], power: (SHAPE.soft ? .3 : .55) * Math.max(0, 1 - Math.max(0, age) * 1.4), T: time }, blur.tex);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length }, shape.tex);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows);
+}
+let timer, last = 0, slow = 0, count = 0;
+addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(layout, 120); });
+function loop(now) {
+  const ms = now - (last || now), dt = Math.min(.05, ms / 1000); last = now; clock += dt;
+  if (ms < 200 && clock > 1) { slow += ms; if (++count === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = count = 0; } }   // weak phone: fewer pixels
+  if (!window.still) draw(clock, dt); requestAnimationFrame(loop);
+}
+window.seek = t => { window.still = true; draw(t, 1); };       // a single moment, for tests
+layout(); window.ready = true; requestAnimationFrame(loop);
+
+if (location.hash.includes("tgWebApp") || location.search.includes("tgWebApp")) {
+  const s = document.createElement("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
+  s.onload = () => { tg = window.Telegram.WebApp; for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor("#000000"), () => tg.setBackgroundColor("#000000"), () => tg.disableVerticalSwipes()]) try { f(); } catch (e) {} };
+  document.head.appendChild(s);
+}
+</script>
+</body>
+</html>
