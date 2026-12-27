@@ -821,8 +821,9 @@ function resize() {
 addEventListener('resize', () => { resize(); if (window.still) draw(clock); });
 // ---------- song ----------
 // The film and the song start together. Where sound needs a touch first, the film waits for it.
-const song = new Audio('song.m4a'), hint = document.getElementById('hint');
-song.loop = true; song.preload = 'auto';
+// With a name the song fades out at its end and the name gathers in silence. The fade is in the file: iPhones ignore volume.
+const song = new Audio(NAME ? 'song-name.m4a' : 'song.m4a'), hint = document.getElementById('hint');
+song.loop = !NAME; song.preload = 'auto';
 let running = false, silent = false;
 const run = () => { running = true; hint.classList.remove('on'); };
 const loaded = new Promise(done => { for (const e of ['canplaythrough', 'error']) song.addEventListener(e, done, {once: true}); setTimeout(done, 3000); });
@@ -837,7 +838,7 @@ hint.addEventListener('click', async () => {
   run();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) song.pause(); else if (running && !silent) song.play().catch(() => {});
+  if (document.hidden) song.pause(); else if (running && !silent && !song.ended) song.play().catch(() => {});
 });
 
 window.still = false; let clock = 0, last = 0;
@@ -846,8 +847,9 @@ function tick(now) {
   if (!window.still) { const dt = Math.min((now - last) / 1000, .1); last = now;
     if (running && !document.hidden) {
       clock += dt * SPEED;
-      if (clock >= LOOP) { clock %= LOOP; if (!silent) song.currentTime = clock; }   // every round starts with the song
+      if (clock >= LOOP) { clock %= LOOP; if (!silent) { song.currentTime = clock / SPEED; song.play().catch(() => {}); } }   // every round starts with the song
     }
+    if (NAME) song.volume = Math.min(1, Math.max(0, (LOOP - clock) / SPEED / 3));   // a fast round is shorter than the song
     draw(clock);
   }
   requestAnimationFrame(tick);
