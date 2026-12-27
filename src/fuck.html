@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#000">
 <title>для тебя</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-s<speed, %>][-t<base64url of "title\nword">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music, 0 or 1>][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?(?:-s(\d{2,3}))?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+var GO = /^go-([a-z]+)(-clean)?(?:-m([01]))?(?:-s(\d{2,3}))?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
 if (GO && GO[1] !== "fuck") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
@@ -57,6 +57,7 @@ if (GO && GO[1] !== "fuck") { document.documentElement.style.display = "none"; l
   <div id="view"><div id="code"></div></div>
 </div>
 
+<!--START-->
 <script>
 'use strict';
 
@@ -84,11 +85,11 @@ const LIGHT_COLORS = [[0.0, 0.0, 0.0], [0.027, 0.0, 0.011], [0.058, 0.0, 0.023],
 
 /* ===================== TEXT ===================== */
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
-const START = GO ? (GO[2] ? "clean-" : "") + (GO[4] || "") : RAW;
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[5] || "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
 
 // Speed: 1 is usual. ?speed=1.5 in a browser, go-<name>-s150 in Telegram
-const SPEED = Math.max(.5, Math.min(3, (GO && GO[3] ? GO[3] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
 
 // The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
 // Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
@@ -695,6 +696,7 @@ document.getElementById('close').addEventListener('click', () => { panel.classLi
 /* ===================== FRAME ===================== */
 const typedEl = document.getElementById('typed'), caretEl = document.getElementById('caret');
 let typedCount = -1, clock = 0;
+const gate = startGate(NAME, LOOP, SPEED);
 
 function use(prog, dst, uniforms = {}, textures = {}) {
   gl.useProgram(prog.p);
@@ -830,8 +832,9 @@ function watchSpeed(ms) {
   slow = frames = 0;
 }
 function loop(now) {
+  if (gate.wait()) { prev = now; requestAnimationFrame(loop); return; }
   const ms = now - (prev || now), step = Math.min(.25, ms / 1000), dt = Math.min(.05, step);   // a slow phone skips frames, the time goes on
-  prev = now; clock += step * SPEED;
+  prev = now; clock += step * SPEED; gate.follow(clock);
   watchSpeed(ms);
   if (!window.still) drawFrame(clock, dt);
   requestAnimationFrame(loop);
