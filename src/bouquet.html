@@ -15,13 +15,17 @@ if (GO && GO[1] !== "bouquet") { document.documentElement.style.display = "none"
 html,body{margin:0;height:100%;background:#050505;overflow:hidden}
 #box{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)}
 canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-#hint{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#e9e9e9;font:18px "Segoe UI",Roboto,sans-serif;cursor:pointer}
-#hint.on{display:flex}
+#hint{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility .4s}
+#hint.off{opacity:0;visibility:hidden}
+#hint button{padding:.95em 1.4em;border:0;border-radius:20px;background:#ff1f71;color:#fff;font:800 min(28px,7vw)/1.1 "Segoe UI",Roboto,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:beat 1.4s ease-in-out infinite}
+#hint button:active{background:#d90f57}
+@keyframes beat{50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){#hint button{animation:none}}
 </style>
 </head>
 <body>
 <div id="box"><canvas id="gl"></canvas><canvas id="txt"></canvas></div>
-<div id="hint">Нажми, чтобы начать</div>
+<div id="hint"><button type="button">НАЖМИ СЮДА</button></div>
 <script>
 'use strict';
 // The label above the code window when the link carries no text
@@ -820,21 +824,16 @@ function resize() {
 }
 addEventListener('resize', () => { resize(); if (window.still) draw(clock); });
 // ---------- song ----------
-// The film and the song start together. Where sound needs a touch first, the film waits for it.
+// A black screen with a button hides everything until it is pressed; then the film and the song start together.
 // With a name the song fades out at its end and the name gathers in silence. The fade is in the file: iPhones ignore volume.
 const song = new Audio(NAME ? 'song-name.m4a' : 'song.m4a'), hint = document.getElementById('hint');
 song.loop = !NAME; song.preload = 'auto';
-let running = false, silent = false;
-const run = () => { running = true; hint.classList.remove('on'); };
-const loaded = new Promise(done => { for (const e of ['canplaythrough', 'error']) song.addEventListener(e, done, {once: true}); setTimeout(done, 3000); });
-async function begin() {
-  await loaded;
-  if (song.error) { silent = true; return run(); }          // no song: show the film anyway
-  try { await song.play(); song.currentTime = 0; run(); }
-  catch (e) { if (e.name === 'NotAllowedError') hint.classList.add('on'); else { silent = true; run(); } }
-}
-hint.addEventListener('click', async () => {
-  try { song.currentTime = 0; await song.play(); } catch (e) { silent = true; }
+let running = false, silent = false, pressed = false;
+const run = () => { if (!running) { running = true; hint.classList.add('off'); } };
+hint.querySelector('button').addEventListener('click', async () => {
+  if (pressed) return; pressed = true;
+  setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
+  try { await song.play(); if (running) song.currentTime = clock / SPEED; } catch (e) { silent = true; }
   run();
 });
 document.addEventListener('visibilitychange', () => {
@@ -856,7 +855,6 @@ function tick(now) {
 }
  resize(); draw(0); window.ready = true;
 requestAnimationFrame(t => { last = t; tick(t); });
-begin();
 
 if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
   const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
