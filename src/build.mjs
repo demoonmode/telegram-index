@@ -6,8 +6,9 @@ import quiet from "./quiet.mjs";
 let drafts = {}; try { drafts = (await import("./drafts.mjs")).default; } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }   // local only
 const shapes = { ...bright, ...quiet, ...drafts };
 const here = new URL(".", import.meta.url), engine = readFileSync(new URL("engine.html", here), "utf8");
-const PAGES = JSON.stringify(["heart", ...Object.keys({ ...bright, ...quiet })]);
-writeFileSync(new URL("../heart/index.html", here), readFileSync(new URL("heart.html", here), "utf8").replace("/*PAGES*/", () => PAGES));   // the heart has its own engine
+const own = ["heart", "fuck"];   // pages with an engine of their own: src/<name>.html
+const PAGES = JSON.stringify([...own, ...Object.keys({ ...bright, ...quiet })]);
+for (const name of own) writeFileSync(new URL(`../${name}/index.html`, here), readFileSync(new URL(`${name}.html`, here), "utf8").replace("/*PAGES*/", () => PAGES));
 for (const [name, s] of Object.entries(shapes)) {
   const { title, word, wind, burst, sway, turn, soft, says } = s;
   const parts = { "/*TITLE*/": title, "/*NAME*/": name, "/*PAGES*/": PAGES, "/*SHAPE*/": JSON.stringify({ title, word, wind, burst, sway, turn, soft, says }), "/*MAP*/": s.glsl.trim(), "/*CODE*/": s.code };

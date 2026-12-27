@@ -1,64 +1,6 @@
 // Every page: texts, how it moves, a 3D shape (map: distance + material) and its colors (paint).
 // The shape fits into -1.05..1.05, y goes up, z looks at the viewer. T is the time in seconds.
 export default {
-  fuck: {
-    title: "для тебя", word: "пошёл ты", wind: [0, .25], burst: 1.1, sway: .42, turn: 1.5,
-    glsl: `
-float rise() { float x = clamp((T - 2.3) / .45, 0., 1.) - 1.; return 1. + 3.2 * x * x * x + 2.2 * x * x; }   // the finger pops out
-vec2 map(vec3 p) {
-  p.y += .1; p.xy *= rot(.06 * sin(T * 3.)); float u = rise(), top = .1 + .86 * u;
-  float d = smin(box(p - vec3(.02, -.42, 0.), vec3(.25, .2, .02), .17), ball(p - vec3(.02, -.45, .02), vec3(.42, .4, .24)), .1);
-  d = smin(d, stick(p, vec3(.02, -.6, 0.), vec3(.02, -1.3, 0.), .27, .24), .12);
-  d = smin(d, stick(p, vec3(-.37, -.14, .06), vec3(-.37, .1, .0), .14, .135), .025);
-  d = smin(d, stick(p, vec3(.19, -.14, .06), vec3(.19, .12, .0), .14, .135), .025);
-  d = smin(d, stick(p, vec3(.44, -.2, .04), vec3(.44, .02, -.02), .125, .12), .025);
-  d = smin(d, stick(p, vec3(-.09, -.12, .08), vec3(-.09, .1 + .4 * u, .06), .165, .158), .025);
-  d = smin(d, stick(p, vec3(-.09, .1 + .4 * u, .06), vec3(-.09, top, .03), .158, .14), .02);
-  d = smin(d, stick(p, vec3(-.36, -.64, .08), vec3(-.62, -.32, .14), .15, .135), .06);
-  d = smin(d, stick(p, vec3(-.62, -.32, .14), vec3(-.58, -.06, .14), .135, .11), .02);
-  vec2 r = vec2(d, 1.);
-  r = near(r, vec2(ball(p - vec3(-.09, top + .0, .13), vec3(.09, .115, .055)), 2.));
-  return near(r, vec2(box(p - vec3(.02, -1.12, 0.), vec3(.27, .16, .24), .07), 3.)); }
-vec3 paint(float m, vec3 p) { if (m < 1.5) { float x = p.x, k = 0.;   // dark lines between the fingers and on the joints
-    if (p.y + .1 > -.22 && p.y + .1 < .3) k = max(max(step(abs(x + .235), .016), step(abs(x - .06), .016)), step(abs(x - .32), .014));
-    float j = p.y + .1 - .1 - .4 * rise(); if (abs(x + .09) < .12 && p.z > 0. && rise() > .5 && abs(j) < .014) k = 1.;
-    return mix(vec3(1., .66, .16), vec3(.45, .16, .02), k); }
-  return m < 2.5 ? vec3(1., .86, .72) : vec3(.2, .3, 1.); }`,
-    code: `import hand
-from screen import Screen, bounce
-
-WORD = %WORD%
-FINGERS = ["index", "middle", "ring", "pinky"]
-
-def think(t):
-    # give them one more chance
-    return t > 2.3
-
-def pose(t):
-    fist = hand.Fist(color="yellow")
-    if think(t):
-        fist.raise_finger(FINGERS[1], bounce(t - 2.3))
-    return fist
-
-def render(screen, t):
-    fist = pose(t).turn(.42 * wave(t * 1.5))
-    for x, y, light in fist.project(screen):
-        ch = WORD[(x + y * 3) % len(WORD)]
-        screen.put(x, y, ch, light)
-
-def reply(message):
-    return None  # not worth it
-
-def main():
-    screen = Screen(title=%TITLE%)
-    while True:
-        t = screen.time % 15
-        render(screen, t) if t < 10.6 else screen.explode()
-        screen.flip(fps=60)
-
-if __name__ == "__main__":
-    main()`,
-  },
   cat: {
     title: "ты котик", word: "мяу", wind: [.8, -.35], burst: 0, sway: .5, turn: 1.1,
     glsl: `
