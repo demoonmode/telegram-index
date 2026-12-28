@@ -58,106 +58,26 @@ if (GO && GO[1] !== "lilybunch") { document.documentElement.style.display = "non
 </div>
 
 <style>
-#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;transition:opacity .35s .35s,visibility 0s .7s}
+#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility 0s .4s}
 #hint.off{opacity:0;visibility:hidden}
-#hint button{position:relative;width:min(300px,78vw,110vh);aspect-ratio:112/64;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:beat 1.8s ease-in-out infinite}
-#hint button:focus-visible{outline:2px solid #ffd3e4;outline-offset:10px;border-radius:24px}
-#hint canvas{position:absolute;inset:auto;left:-21.4286%;top:-21.4286%;width:142.8571%;height:142.8571%;pointer-events:none}
-#hint button:active,#hint.off button{animation:none}
-@keyframes beat{50%{transform:scale(1.045)}}
-@media (prefers-reduced-motion:reduce){#hint button{animation:none}}
+#hint button{padding:17px 38px;border:1px solid #47474c;border-radius:14px;background:#2c2c30;color:#ececee;font:500 18px/1.2 Inter,"SF Pro Text",Roboto,system-ui,sans-serif;letter-spacing:.2px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,transform .15s}
+#hint button:hover{background:#35353a}
+#hint button:active{background:#3f3f45;transform:scale(.97)}
+#hint button:focus-visible{outline:2px solid #a0a0a8;outline-offset:4px}
 #hint[hidden]{display:none}
 </style>
-<div id="hint" hidden><button type="button" aria-label="Нажми сюда"><canvas></canvas></button></div>
+<div id="hint" hidden><button type="button">Нажми сюда</button></div>
 <script>
 // Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
 const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^[1245]$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2, 4 or 5; 3 was taken away, its links stay silent
 if (MUSIC) document.getElementById('hint').hidden = false;
-// The button is made of letter cells like the bouquet: petal colours, a pale rim, soft volume.
-// The picture is painted once; the graphics card then draws every cell of it, so the glint and the burst cost nothing.
-function startButton(hint, g, cv) {
-  const nx = 112, ny = 37, mx = 24, my = 8;
-  const rnd = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-  let cw, ch; const cells = [];
-  // The label as cells
-  const label = (() => {
-    const k = 6, c = document.createElement('canvas'), w = c.width = nx * k, h = c.height = Math.round(ny * k * 6 / 3.5), a = c.getContext('2d', {willReadFrequently: true}), out = new Set();
-    a.textAlign = 'center'; a.textBaseline = 'alphabetic';
-    ['НАЖМИ', 'СЮДА'].forEach((s, i) => {
-      a.font = `900 100px Roboto, Arial, "Helvetica Neue", sans-serif`; const m = a.measureText(s), size = Math.min(w * .80 / m.width, h * .31 / m.actualBoundingBoxAscent);
-      a.setTransform(size, 0, 0, size, w / 2, h * (i ? .83 : .45)); a.fillText(s, 0, 0); a.setTransform(1, 0, 0, 1, 0, 0);
-    });
-    const d = a.getImageData(0, 0, w, h).data;
-    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-      let sum = 0, n = 0; for (let v = Math.floor(y * h / ny); v < Math.floor((y + 1) * h / ny); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
-      if (sum > n * 120) out.add(y * nx + x);
-    }
-    return out;
-  })();
-  // Distance to the edge of the rounded shape, in cell widths; negative inside
-  const edge = (x, y) => { const q = 6 / 3.5, R = 15, a = Math.abs(x + .5 - nx / 2) - nx / 2 + R, b = Math.abs((y + .5 - ny / 2) * q) - ny * q / 2 + R; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - R; };
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    const d = edge(x, y); if (d > 0) continue;
-    const text = label.has(y * nx + x), shade = !text && (label.has((y - 1) * nx + x - 1) || label.has((y - 1) * nx + x) || x > 0 && label.has(y * nx + x - 1));
-    const u = x / nx, v = y / ny, round = Math.min(1, -d / 13), light = Math.min(1, .62 + .38 * Math.sqrt(round) + .16 * (.5 - v) + .10 * (.5 - u)) * (.93 + .12 * rnd(x, y));
-    let c = [255 * light, (38 + 62 * (1 - v)) * light, (128 + 34 * (1 - v)) * light];
-    if (d > -1.8) c = [255, 226, 238].map(k => k * (v < .5 ? 1 : .80 + .1 * u)); else if (text) c = [255, 246, 250].map(k => k * (.95 + .05 * rnd(y, x))); else if (shade) c = c.map(k => k * .46);
-    cells.push([x, y, c, text ? 'open{}' : 'press()']);
-  }
-  function paint() {
-    const c = document.createElement('canvas'); c.width = nx * cw; c.height = ny * ch; const a = c.getContext('2d');
-    a.font = `700 ${ch * 1.02}px Consolas, "Roboto Mono", Menlo, monospace`; a.textAlign = 'center'; a.textBaseline = 'alphabetic';
-    const sx = Math.min(1, cw / a.measureText('0').width);
-    for (const [x, y, col, word] of cells) {
-      const px = x * cw, py = y * ch;
-      a.fillStyle = `rgb(${col.map(v => v * .78 | 0)})`; a.fillRect(px, py, cw, ch);
-      a.fillStyle = `rgb(${col.map(v => v | 0)})`; a.setTransform(sx, 0, 0, 1, px + cw / 2, py + ch * .80); a.fillText(word[(x + 5 * y) % word.length], 0, 0); a.setTransform(1, 0, 0, 1, 0, 0);
-    }
-    return c;
-  }
-  const shader = (type, text) => { const s = g.createShader(type); g.shaderSource(s, '#version 300 es\nprecision highp float;' + text); g.compileShader(s); g.attachShader(prog, s); };
-  const prog = g.createProgram();
-  shader(g.VERTEX_SHADER, `uniform float uAge,uAt; out vec2 vU; flat out float vA,vLit;
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-void main(){
-  vec2 n=vec2(${nx},${ny}),c=vec2(gl_InstanceID%${nx},gl_InstanceID/${nx}),k=vec2(gl_VertexID&1,gl_VertexID>>1),at=c;
-  float a=h(c),b=h(c.yx+7.0),e=max(0.0,uAge-.12*a),s=c.x-uAt+c.y*.9;
-  vU=(c+k)/n; vA=1.0-smoothstep(.1,.62,e); vLit=uAge<=0.0&&s>=0.0&&s<13.0?.42:0.0;
-  at+=(vec2((c.x-n.x*.5)*.42+(a-.5)*36.0,(c.y-n.y*.5)*.35+(b-.5)*16.0)*(1.6-e)*1.3+vec2(0,14.0*e))*e;
-  vec2 p=(at+k+vec2(${mx},${my}))/(n+vec2(${mx * 2},${my * 2}));
-  gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0,1);
-}`);
-  shader(g.FRAGMENT_SHADER, `in vec2 vU; flat in float vA,vLit; uniform sampler2D uTex; out vec4 o;
-void main(){vec4 c=texture(uTex,vU); if(c.a<.5) discard; o=vec4(mix(c.rgb,vec3(1,.84,.90),vLit)*vA,vA);}`);
-  g.linkProgram(prog); g.useProgram(prog); g.bindVertexArray(g.createVertexArray()); g.bindTexture(g.TEXTURE_2D, g.createTexture());
-  for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST);
-  const uAge = g.getUniformLocation(prog, 'uAge'), uAt = g.getUniformLocation(prog, 'uAt');
-  g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-  function size() {
-    const w = hint.querySelector('button').offsetWidth * Math.min(3, devicePixelRatio || 1); const n = Math.max(2, Math.round(w / nx)); if (n === cw) return;
-    cw = n; ch = Math.max(3, Math.round(n * 6 / 3.5)); cv.width = (nx + mx * 2) * cw; cv.height = (ny + my * 2) * ch;
-    g.viewport(0, 0, cv.width, cv.height); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, paint());
-  }
-  size(); addEventListener('resize', () => { if (!off) size(); });
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let off = 0;
-  function frame(now) {
-    const age = off ? Math.max(.001, (now - off) / 1000) : 0;
-    if (age > .8) { const e = g.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); return; }   // not needed any more
-    g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
-    g.uniform1f(uAge, age); g.uniform1f(uAt, calm ? -99 : (now / 2600 % 1) * (nx + 110) - 45);   // the glint runs from left to right
-    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, nx * ny);
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-  return {burst() { off = performance.now(); }};
-}
 // wait() tells the page to stand still, follow(clock) keeps the song with its rounds
 function startGate(name, loop, speed) {
-  const hint = document.getElementById('hint'), cv = hint.querySelector('canvas'), g = MUSIC && cv.getContext('webgl2', {antialias: false});
-  if (!g) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
-  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`), look = startButton(hint, g, cv);
+  const hint = document.getElementById('hint');
+  if (!MUSIC) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`);
   song.preload = 'auto';
   let pressed = false, silent = false, warm = false, round = 0, now = 0;
   const gate = {running: false, song,
@@ -167,7 +87,7 @@ function startGate(name, loop, speed) {
       if (loop / speed < 14.4) song.volume = Math.min(1, Math.max(0, (loop - now) / speed / 2.5));   // a fast round is shorter than the song
       if (r !== round) { round = r; if (!silent) { song.currentTime = now / speed; song.play().catch(() => {}); } }   // every round starts with the song
     }};
-  const run = () => { if (!gate.running) { gate.running = true; look.burst(); hint.classList.add('off'); } };
+  const run = () => { if (!gate.running) { gate.running = true; hint.classList.add('off'); } };
   hint.querySelector('button').addEventListener('click', async () => {
     if (pressed) return; pressed = true;
     setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
