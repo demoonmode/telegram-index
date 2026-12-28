@@ -35,7 +35,7 @@
 | `globe` | снежный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-globe |
 | `car` | машина, собирается по частям; сразу целая: `?built`, в Telegram `go-car-b` | https://t.me/fundownbot/letter?startapp=go-car |
 
-Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
+Во всех текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
 Без окна с кодом: `.../heart/?clean`, в Telegram `https://t.me/fundownbot/heart?startapp=clean`.
 

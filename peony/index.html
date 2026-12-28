@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000">
 <title>для тебя</title>
-<!-- Async: the flower still works if telegram.org is slow or the page is opened in a browser -->
-<script async src="https://telegram.org/js/telegram-web-app.js" onload="initTelegram()"></script>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..10>][-s<speed, %>][-t<base64url of "title\nword">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","peony","flower","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "peony") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none;
@@ -52,13 +57,63 @@
   <div id="view"><div id="code"></div></div>
 </div>
 
+<style>
+#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility 0s .4s}
+#hint.off{opacity:0;visibility:hidden}
+#hint button{padding:17px 38px;border:1px solid #47474c;border-radius:14px;background:#2c2c30;color:#ececee;font:500 18px/1.2 Inter,"SF Pro Text",Roboto,system-ui,sans-serif;letter-spacing:.2px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,transform .15s}
+#hint button:hover{background:#35353a}
+#hint button:active{background:#3f3f45;transform:scale(.97)}
+#hint button:focus-visible{outline:2px solid #a0a0a8;outline-offset:4px}
+#hint[hidden]{display:none}
+</style>
+<div id="hint" hidden><button type="button">Нажми сюда</button></div>
+<script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
+// Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
+// A black screen with a button hides everything until it is pressed; then the figure and the song start together.
+// Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|10)$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..10; 3 was taken away, its links stay silent
+if (MUSIC) document.getElementById('hint').hidden = false;
+// wait() tells the page to stand still, follow(clock) keeps the song with its rounds
+function startGate(name, loop, speed) {
+  const hint = document.getElementById('hint');
+  if (!MUSIC) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`);
+  song.preload = 'auto';
+  let pressed = false, silent = false, warm = false, round = 0, now = 0;
+  const gate = {running: false, song,
+    wait() { if (gate.running) return false; const w = warm; warm = true; return w; },   // one frame is drawn in advance
+    follow(clock) {
+      now = clock % loop; const r = Math.floor(clock / loop);
+      if (loop / speed < 14.4) song.volume = Math.min(1, Math.max(0, (loop - now) / speed / 2.5));   // a fast round is shorter than the song
+      if (r !== round) { round = r; if (!silent) { song.currentTime = now / speed; song.play().catch(() => {}); } }   // every round starts with the song
+    }};
+  const run = () => { if (!gate.running) { gate.running = true; hint.classList.add('off'); } };
+  hint.querySelector('button').addEventListener('click', async () => {
+    if (pressed) return; pressed = true;
+    setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
+    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    run();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) song.pause(); else if (gate.running && !silent && !song.ended) song.play().catch(() => {});
+  });
+  return gate;
+}
+</script>
 <script>
 'use strict';
 
 /* ===================== SETTINGS ===================== */
 const DEFAULT_TEXT = 'для тебя';   // text used when the link carries none
-const LOOP = 15;                   // full cycle, seconds
 const DISSOLVE_AT = 10.6;          // flower breaks into flying letters
+const NAME_BREAK = 17.5;           // the name falls apart
 const GLOW = 1.0;                  // glow strength
 const LETTER = [3.35, 5.06];       // letter cell on a 360 px wide screen
 const NU = 28, NV = 20;            // petal mesh density
@@ -85,25 +140,26 @@ const LIGHT_COLORS = [[0.0, 0.0, 0.0], [0.027, 0.0, 0.011], [0.058, 0.0, 0.023],
 
 /* ===================== TEXT ===================== */
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
-const START = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[5] || "") : RAW;
 const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
-// Text comes from ?t=... or from the Telegram startapp parameter (base64url of UTF-8)
-function readText() {
+
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-<name>-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
+
+// The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
+// Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
+function ownText() {
   try {
-    const q = new URLSearchParams(location.search);
-    let t = q.get('t');
-    const start = START.replace(/^clean-?/, '');
-    if (!t && start) {
-      const bin = atob(start.replace(/-/g, '+').replace(/_/g, '/'));
-      t = new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
-    }
-    t = (t || '').replace(/\s+/g, ' ').trim();
-    return Array.from(t).slice(0, 40).join('') || DEFAULT_TEXT;
-  } catch (e) { return DEFAULT_TEXT; }
+    let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
+    if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+    const lines = (t || "").split("\n"), q = new URLSearchParams(location.search), clean = (x, max) => Array.from((x || "").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+    return [clean(lines[0], 40), clean(q.get("w") ?? lines[1] ?? lines[0], 40), clean(q.get("n") ?? lines[2], 24)];
+  } catch (e) { return ["", "", ""]; }
 }
-const TEXT = readText();
+const [OWN, OWNWORD, NAME] = ownText(), TEXT = OWN || DEFAULT_TEXT;
+const LOOP = NAME ? 21 : 15;     // full cycle, seconds
 const TITLE = Array.from(TEXT + ':');
-const WORD = Array.from(TEXT.toLowerCase().replace(/ /g, '+') + '+');
+const WORD = Array.from((OWNWORD || DEFAULT_TEXT).toLowerCase().replace(/ /g, '+') + '+');
 document.title = TEXT;
 const SEPARATORS = Array.from('.:*');                       // dim -> bright
 const GLYPHS = WORD.map(ch => ch === '+' ? '*' : ch).concat(SEPARATORS);
@@ -111,13 +167,6 @@ const GLYPHS = WORD.map(ch => ch === '+' ? '*' : ch).concat(SEPARATORS);
 /* ===================== HELPERS ===================== */
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 let tg = null;
-// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
-// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
-const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
-function fullScreen(tg) {
-  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
-  tg.requestFullscreen();
-}
 function initTelegram() {
   tg = window.Telegram && window.Telegram.WebApp;
   if (!tg) return;
@@ -207,9 +256,10 @@ const GLYPH_VS = HEAD + `
 uniform sampler2D uTex; uniform ivec2 uGrid; uniform vec2 uCell, uRes, uCenter;
 uniform float uR, uAge, uTime, uGlyphs, uLod, uDpr, uWaveAge, uTouchPow; uniform vec2 uWave, uTouch;
 uniform int uWord; uniform float uSepFlag[64]; uniform vec3 uLut[17]; uniform float uGold;
+uniform highp usampler2D uGoal; uniform float uNamed, uNameAge;   // where a letter goes when the name is gathered
 out vec2 vUV; out vec4 vCol; out float vDot; flat out float vGlyph;
 void main(){
-  int id = gl_InstanceID; ivec2 g = ivec2(id % uGrid.x, id / uGrid.x);
+  int n = uGrid.x * uGrid.y, layer = gl_InstanceID / n, id = gl_InstanceID % n; ivec2 g = ivec2(id % uGrid.x, id / uGrid.x);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 pos = (vec2(g) + .5) * uCell;
   vec2 t = vec2(pos.x, 0.) / (vec2(uGrid) * uCell) + vec2(0., 1. - (float(g.y) + .5) / float(uGrid.y));
@@ -218,11 +268,12 @@ void main(){
   vec2 gc = (pos - uCenter) / uCell;                        // golden core: a few letters in the middle
   bool gold = uGold > 0. && abs(gc.x) < 2.1 && abs(gc.y) < 1.1
            && hash2(vec2(g) + floor(uTime * .8)) < (abs(gc.y) < .5 ? .75 : .22);
-  if (c.a < .42 && !gold) return;
+  uvec4 to = uNamed > .5 ? texelFetch(uGoal, ivec2(g.x, g.y + layer * uGrid.y), 0) : uvec4(0u); bool chosen = to.a > 0u;
+  if (!chosen && (layer > 0 || c.a < .42 && !gold)) return;
   float lum = c.r / max(c.a, .01);
   float li = lum * 16.; int l0 = int(min(li, 15.));
   c.rgb = mix(uLut[l0], uLut[l0 + 1], li - float(l0));
-  if (lum < .035 && !gold) return;
+  if (!chosen && lum < .035 && !gold) return;
   if (gold) { c = vec4(.86, .74, .28, uGold); }
   int w = (g.x + g.y * 3) % uWord;
   vGlyph = float(w);
@@ -230,7 +281,14 @@ void main(){
 
   float r1 = hash2(vec2(g)), r2 = hash2(vec2(g) + 17.3), r3 = hash2(vec2(g) + 41.7);
   float size = 1., alpha = min(1., c.a * 1.3) , boost = 1.;
-  vec2 off = vec2(0.);
+  vec2 off = vec2(0.); float age = uAge;
+  if (chosen) {                                             // fly to a place in the name, then fall apart from there
+    vec2 at = (vec2(to.xy) + .5) * uCell; float e = clamp((uAge - r1 * .7) / (1.7 + r2 * .8), 0., 1.), arc = sin(e * 3.1416); e = e * e * (3. - 2. * e);
+    pos = mix(pos, at, e) + uR * arc * vec2(sin(r3 * 6.3 + uAge * 1.7), cos(r3 * 6.3 + uAge * 1.3)) * (.06 + .14 * r2);
+    if (e > .5) { ivec2 k = ivec2(to.xy); w = (k.x + k.y * 3) % uWord; vGlyph = uSepFlag[w] > .5 ? float(uWord) + 2. : float(w); }
+    c.rgb = mix(c.rgb, mix(c.rgb / max(max(c.r, max(c.g, c.b)), .05), vec3(1., .75, .87), .35) * .95, e); alpha = mix(alpha, 1., e);
+    vDot = smoothstep(.15, .6, arc) * .85; size = mix(1., .55 + .45 * r3, vDot); boost += vDot * .5; age = uNameAge;
+  }
 
   // Shock wave after a tap
   vec2 dw = pos - uWave; float dist = length(dw) / uR;
@@ -242,9 +300,9 @@ void main(){
   boost += near * .7;
 
   // Dissolve: the wind reaches the right side first
-  if (uAge > 0.){
+  if (age > 0.){
     float delay = clamp((uCenter.x + uR * .74 - pos.x) / (1.48 * uR), 0., 1.) * 1.0 + r1 * .28;
-    float a = uAge - delay;
+    float a = age - delay;
     if (a > 0.){
       float life = 1.25 + r2 * 1.35, f = 1. - a / life;
       if (f <= 0.) return;
@@ -435,7 +493,43 @@ function layout() {
   for (let i = 0, w = canvas.width / 2, h = canvas.height / 2; i < 6; i++, w /= 2, h /= 2)
     glow.push(target(w, h, { hdr: true }));
   buildAtlas();
+  tied = -1; if (NAME) places = nameCells();
 }
+
+// Cells of the letter grid covered by the name, written as large as it fits, in one or two lines
+function nameCells() {
+  const c = document.createElement("canvas"), a = c.getContext("2d", { willReadFrequently: true }), k = 4, w = cols * k, h = Math.round(rows * k * cellH / cellW), box = Math.min(w, h * .9, 2 * R * .866 * DPR / cellW * k); c.width = w; c.height = h;
+  const words = NAME.split(" "); let best = [NAME], font = 0;
+  const fit = lines => { a.font = '900 100px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif'; return Math.min(box * .96 / Math.max(...lines.map(l => a.measureText(l).width)) * 100, box * .42, box * .8 / lines.length); };
+  for (let i = words.length; i > 0; i--) { const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")].filter(Boolean), f = fit(lines); if (f > font * 1.15) { font = f; best = lines; } }
+  a.font = `900 ${font}px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif`; a.textAlign = "center"; a.textBaseline = "middle";
+  best.forEach((l, i) => a.fillText(l, w / 2, cy / H * h + (i - (best.length - 1) / 2) * font * 1.02));
+  const d = a.getImageData(0, 0, w, h).data, cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let sum = 0, n = 0; for (let v = Math.floor(y * h / rows); v < Math.floor((y + 1) * h / rows); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
+    if (sum > n * 115) cells.push([x, y]);
+  }
+  return cells;
+}
+// Give every cell of the name a letter of the flower; called once per cycle, when the flower falls apart
+let goal = null, places = [], tied = -1;
+function gather() {
+  const w = shaded.w, px = new Uint8Array(w * shaded.h * 4), from = [], map = new Uint8Array(cols * rows * 8);
+  const mixed = l => l.map(p => [p[0] + Math.random() * 6, p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb); gl.readPixels(0, 0, w, shaded.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let a = 0, l = 0;
+    for (const v of [1, 4]) for (const u of [0, 3]) { const i = (((rows - 1 - y) * SY + v) * w + x * SX + u) * 4; l += px[i]; a += px[i + 3]; }
+    if (a > 500 && l > 80) from.push([x, y]);
+  }
+  const a = mixed(from), b = mixed(places);
+  if (a.length) b.forEach((p, i) => { const [x, y] = a[Math.floor((i + .5) * a.length / b.length)]; let at = (y * cols + x) * 4; if (map[at + 3]) at += cols * rows * 4; map.set([p[0], p[1], 0, 255], at); });
+  if (goal) gl.deleteTexture(goal);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  goal = texture(cols, rows * 2, gl.RGBA8UI, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, gl.NEAREST);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows * 2, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, map);
+}
+
 
 function buildAtlas() {
   const c = document.createElement('canvas');
@@ -489,7 +583,7 @@ canvas.addEventListener('pointercancel', release);
 /* ===================== CODE PANEL ===================== */
 const CODE = `import math
 from screen import Screen, ease, mix, curl
-WORD = ${JSON.stringify(TEXT + ' ')}
+WORD = ${JSON.stringify((OWNWORD || TEXT) + ' ')}
 LAYERS = [${LAYERS.map(l => `(${l[0]}, ${l[1].toFixed(2).replace(/^0/, '')})`).join(', ')}]
 
 def petal(layer, i, u, v, bloom):
@@ -569,6 +663,7 @@ document.getElementById('close').addEventListener('click', () => { panel.classLi
 /* ===================== FRAME ===================== */
 const typedEl = document.getElementById('typed'), caretEl = document.getElementById('caret');
 let typedCount = -1, clock = 0;
+const gate = startGate(NAME, LOOP, SPEED);
 
 function use(prog, dst, uniforms = {}, textures = {}) {
   gl.useProgram(prog.p);
@@ -588,13 +683,14 @@ function use(prog, dst, uniforms = {}, textures = {}) {
 const fullscreen = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
 const quads = n => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
 
+const blank = texture(1, 1, gl.RGBA8UI, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, gl.NEAREST);
 function drawLetters(dst, uniforms, gain) {
-  use(P.glyph, dst, { ...uniforms, uGain: gain }, { uTex: shaded.tex, uAtlas: atlas });
+  use(P.glyph, dst, { ...uniforms, uGain: gain }, { uTex: shaded.tex, uAtlas: atlas, uGoal: goal || blank });
   gl.uniform2i(P.glyph.u.uGrid, cols, rows);
   gl.uniform1i(P.glyph.u.uWord, WORD.length);
   gl.uniform1fv(P.glyph.u.uSepFlag, sepFlags);
   gl.uniform3fv(P.glyph.u.uLut, letterLut);
-  quads(cols * rows);
+  quads(cols * rows * (uniforms.uNamed ? 2 : 1));
 }
 const letterLut = new Float32Array(LETTER_COLORS.flat()), lightLut = new Float32Array(LIGHT_COLORS.flat());
 const BODY = .85, HALO = .15;                               // light between letters, halo of the letters
@@ -618,8 +714,9 @@ function drawFrame(time, dt) {
     touch.lift *= Math.exp(-dt * 1.2);
   }
 
-  // 1. Real 3D flower in a small buffer
-  const gridW = cols * cellW / DPR, gridH = rows * cellH / DPR;
+  // 1. Real 3D flower in a small buffer; it stays as it is while its letters are in the name
+  const gridW = cols * cellW / DPR, gridH = rows * cellH / DPR, cycle = Math.floor(time / LOOP), named = NAME && age > 0;
+  if (!named || tied !== cycle) {
   gl.bindVertexArray(petalVao);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   use(P.petal, flower, {
@@ -635,6 +732,9 @@ function drawFrame(time, dt) {
   use(P.ao, shaded, { uCellUv: [1 / cols, 1 / rows] }, { uCol: flower.tex, uDep: flower.dep });
   fullscreen();
   gl.bindTexture(gl.TEXTURE_2D, shaded.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  if (named) { gather(); tied = cycle; }
+  }
+  gl.disable(gl.BLEND); gl.bindVertexArray(emptyVao);
 
   // 3. Everything that glows, at half size
   const letters = {
@@ -642,13 +742,14 @@ function drawFrame(time, dt) {
     uAge: age, uTime: time, uGlyphs: GLYPHS.length, uLod: 2, uDpr: DPR,
     uWave: [wave.x * DPR, wave.y * DPR], uWaveAge: Math.max(0, clock - wave.start),
     uTouch: [touch.x * DPR, touch.y * DPR], uTouchPow: touch.pow, uGold: clamp((ft - 3) / .8),
+    uNamed: named ? 1 : 0, uNameAge: t - NAME_BREAK,
   };
   use(P.body, glow[0], { uUv: [W / gridW, H / gridH], uAge: age, uLod: 3, uCx: cx / W, uRx: R / W, uBody: BODY,
     uDots: [6.2832 * canvas.width / cellW / 4.5, 6.2832 * canvas.height / cellH / 3] }, { uTex: shaded.tex });
   gl.uniform3fv(P.body.u.uLut, lightLut);
   fullscreen();
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  drawLetters(glow[0], letters, HALO + .9 * clamp(age * 1.5));
+  drawLetters(glow[0], letters, HALO + .9 * (named ? .35 : 1) * clamp(age * 1.5));
 
   // 4. Glow pyramid
   gl.disable(gl.BLEND);
@@ -686,13 +787,21 @@ function watchSpeed(ms) {
   slow = frames = 0;
 }
 function loop(now) {
-  const ms = now - (prev || now), dt = Math.min(.05, ms / 1000);   // no jump after returning to the app
-  prev = now; clock += dt;
+  if (gate.wait()) { prev = now; requestAnimationFrame(loop); return; }
+  const ms = now - (prev || now), step = Math.min(.25, ms / 1000), dt = Math.min(.05, step);   // a slow phone skips frames, the time goes on
+  prev = now; clock += step * SPEED; gate.follow(clock);
   watchSpeed(ms);
-  drawFrame(clock, dt);
+  if (!window.still) drawFrame(clock, dt);
   requestAnimationFrame(loop);
 }
+window.seek = t => { window.still = true; drawFrame(t, 1); };   // a single moment, for tests
+window.ready = true;
 requestAnimationFrame(loop);
+
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = initTelegram; document.head.appendChild(script);
+}
 </script>
 </body>
 </html>
