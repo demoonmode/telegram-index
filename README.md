@@ -22,6 +22,7 @@
 | `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
 | `bouquet` | букет с песней, открывается кнопкой | https://t.me/fundownbot/letter?startapp=go-bouquet |
+| `fir` | ёлка с игрушками «с новым годом» | https://t.me/fundownbot/letter?startapp=go-fir |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
@@ -31,7 +32,7 @@
 
 Скорость: `?speed=1.5` (от 0.5 до 3), в Telegram `go-bear-s150`. Порядок частей: `go-<папка>-clean-m1-s150-t<текст>`.
 
-Музыка: `?music=1`, в Telegram `go-bear-m1`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
+Музыка: `?music=1` или `?music=2` (две песни), в Telegram `go-bear-m1` и `go-bear-m2`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
 
 Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 

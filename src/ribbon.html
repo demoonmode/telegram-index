@@ -8,7 +8,7 @@
 <script>
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music, 0..2>][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?(?:-m([0-2]))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-2]))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
 if (GO && GO[1] !== "ribbon") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
