@@ -1,0 +1,162 @@
+// Flowers, firs and christmas balls. Their meshes are in bloom-models.js, the page is bloom.html.
+// Title and word are the usual texts, code is shown in the window at the bottom. The color is chosen in the link: go-<name>-c<color>
+const code = (imports, body, scene, loop) => `import math
+from screen import Screen, ease, mix, ${imports}
+
+WORD = %WORD%
+COLOR = palette(%COLOR%)
+GOLDEN = math.radians(137.5)
+LIGHT = (-0.60, 0.55, 0.58)
+
+${body}
+
+def shade(p, light=LIGHT):
+    diffuse = max(0.0, dot(p.normal, light)) ** 1.3
+    shine = max(0.0, dot(p.normal, half(light, p))) ** 16
+    return 0.30 + 0.48 * diffuse + 0.30 * shine
+
+def render(screen, t):
+    screen.clear()
+${scene}
+    for x, y, p in screen.cells():
+        ch = WORD[(x + y * 3) % len(WORD)]
+        screen.put(x, y, ch, COLOR[p.part](shade(p)))
+
+def main():
+    screen = Screen(title=%TITLE%)
+    while ${loop}:
+        t = screen.time % 14.5
+        render(screen, t) if t < 11 else screen.burst()
+        screen.flip(fps=60)
+
+if __name__ == "__main__":
+    main()`;
+const lily = `def petal(i, u, v, opened):
+    angle = i * math.tau / 6
+    wide = 0.25 * math.sin(math.pi * u ** 0.8) ** 0.75
+    bend = mix(-0.3, 1.1 + 0.7 * u, opened)
+    wave = 0.03 * math.sin(13 * u) * v ** 2
+    return turn(angle, wide * v, u * math.sin(bend) + wave, u)
+
+def stamen(i, u, opened):
+    lean = (0.12 + 0.75 * u) * opened
+    return turn(i * math.tau / 6 + 0.6, 0, 0.6 * u * lean, u)
+
+def lily(screen, at, t):
+    opened = ease((t - 0.9) / 3.4)
+    for i in range(6):
+        screen.sheet(petal, i, opened, at=at, part="petal")
+        screen.tube(stamen, i, opened, at=at, part="stamen")`;
+const rose = `def petal(i, u, v, opened):
+    k = i / PETALS
+    lean = mix(-0.08, 1.12, k ** 1.25) * opened
+    roll = mix(0.15, 1.5, k ** 0.9) * ease((u - 0.74) / 0.26)
+    wide = mix(1.25, 0.78, k ** 0.5) * math.sin(math.pi * u * 0.6)
+    return turn(i * GOLDEN + v * wide, 0.16 * k, lean + roll, u)
+
+def rose(screen, at, t):
+    opened = ease((t - 0.9) / 3.4)
+    for i in range(PETALS):
+        screen.sheet(petal, i, opened, at=at, part="petal")
+
+def leaf(screen, stem, k, side):
+    screen.sheet(blade, stem(k), side, part="leaf")
+
+PETALS = 24`;
+const fir = `def bough(i, x, z, opened):
+    k = (i + 0.5) / BOUGHS
+    long = 0.92 * (1 - k) ** 0.92 + 0.06
+    droop = 0.4 * math.sin(x / long * 1.95)
+    up = 0.3 * (x / long) ** 3.2
+    fold = (1 - opened) * 1.05
+    return turn(i * GOLDEN, z, x, up - droop, fold)
+
+def fir(screen, t):
+    opened = ease((t - 0.9) / 3.4)
+    screen.tube(trunk, part="wood")
+    for i in range(BOUGHS):
+        screen.comb(bough, i, opened, part="needles")
+    screen.star(top, size=0.19, part="star")
+
+BOUGHS = 104`;
+const snow = `
+
+def flake(i, t):
+    x, z, speed = noise(i, 3)
+    y = 1.5 - (t * speed + x) % 3
+    return x + 0.07 * math.sin(t + i), y, z`;
+export default {
+  lily: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", lily, "    lily(screen, (0, 0, 0), t)", "you.smile") },
+  lilystem: { title: "для тебя", word: "самой нежной", move: { breath: 1 }, code: code("turn, palette", lily, `    screen.tube(stem, part="stem")
+    for k in (0.12, 0.20, 0.32, 0.40):
+        screen.sheet(leaf, stem(k), part="leaf")
+    screen.sheet(bud, stem(0.62), part="petal")
+    lily(screen, stem(1), t)`, "you.smile") },
+  lilybunch: { title: "это тебе", word: "для тебя", move: { breath: 1 }, code: code("turn, palette", lily, `    for i, at in enumerate(BUNCH):
+        screen.tube(stem, KNOT, at, part="stem")
+        lily(screen, at, t - 0.4 * i)
+    screen.bow(KNOT, size=0.5, part="bow")`, "you.smile") },
+  rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
+    for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
+        leaf(screen, stem, k, side)
+    rose(screen, stem(1), t)`, "love") },
+  rosebud: { title: "для тебя", word: "моя роза", move: { breath: 1 }, code: code("turn, palette", rose.replace("PETALS = 24", "PETALS = 17"), `    screen.tube(stem, part="stem")
+    for k, side in ((0.28, 1), (0.42, -1)):
+        leaf(screen, stem, k, side)
+    rose(screen, stem(1), t * 0.46)`, "love") },
+  rosedome: { title: "ты моя роза", word: "люблю тебя", move: {}, code: code("turn, palette", rose + `
+
+def falling(i, t):
+    k = ease((t - 4.6 - i) / 2.6)
+    return mix(flower, floor(i), k), (1 - k) * 2.6`, `    rose(screen, stem(1), t)
+    for i in range(5):
+        screen.sheet(blade, falling(i, t), part="petal")
+    screen.glass(dome, edge=0.2, part="glass")`, "last_petal") },
+  fir: { title: "с новым годом", word: "с новым годом", move: {}, code: code("turn, palette", fir, `    fir(screen, t)
+    for i in range(60):
+        blink = 0.7 + 0.3 * math.sin(3.4 * t + i)
+        screen.dot(garland(i / 60), blink, part="light")
+    for toy in TOYS + GIFTS:
+        screen.draw(toy, part="toy")`, "winter") },
+  firsnow: { title: "с новым годом", word: "зимняя сказка", move: {}, code: code("turn, noise, palette", fir.replace("104", "100") + snow, `    fir(screen, t)
+    for i in range(BOUGHS):
+        screen.sheet(cap, bough, i, part="snow")
+    for i in range(90):
+        screen.dot(flake(i, t), part="snow")`, "winter") },
+  ball: { title: "с новым годом", word: "с новым годом", move: {}, code: code("turn, palette", `def on_ball(lon, lat, r=0.82):
+    ring = r * math.cos(lat)
+    return ring * math.sin(lon), r * math.sin(lat), ring * math.cos(lon)
+
+def snowflake(screen, lon, lat, size):
+    for i in range(6):
+        a = i * math.pi / 3
+        screen.line(on_ball, lon, lat, a, size)
+        for k in (0.45, 0.72):
+            screen.line(on_ball, lon, lat, a + 1, size * k)
+            screen.line(on_ball, lon, lat, a - 1, size * k)
+
+def swing(t):
+    return 0.075 * math.sin(1.7 * t), 0.55 * t`, `    lean, spin = swing(t)
+    screen.ball(on_ball, lean, spin, part="ball")
+    for lon, lat, size in FLAKES:
+        snowflake(screen, lon + spin, lat, size)
+    screen.comb(branch, part="needles")
+    screen.bow(top, size=0.62, part="ball")`, "winter") },
+  globe: { title: "загадай желание", word: "с новым годом", move: {}, code: code("turn, noise, palette", `def flake(i, t):
+    a, r, speed = noise(i, 3)
+    top = math.sqrt(0.95 ** 2 - r * r)
+    fall = (t * speed + a) % 1
+    return turn(a * math.tau + 0.22 * t, r, mix(top, FLOOR, fall))
+
+def snowman(screen, x, y, size):
+    for up, r in ((0.30, 0.34), (0.78, 0.25), (1.14, 0.19)):
+        screen.ball(x, y + up * size, r * size, part="snow")
+    screen.cone(x, y + 1.13 * size, part="light")
+
+FLOOR = -0.52`, `    fir(screen, size=0.5)
+    snowman(screen, -0.40, -0.30, 0.4)
+    for i in range(90):
+        screen.dot(flake(i, t), part="snow")
+    screen.glass(sphere, edge=0.26, part="glass")
+    screen.ring(base, part="wood")`, "winter") },
+};

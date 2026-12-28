@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Букет</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music, 0 or 1>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music, 0..2>][-s<speed, %>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?(?:-m([01]))?(?:-s(\d{2,3}))?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
-if (GO && !["heart","fuck","bouquet","ribbon","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring"].includes(GO[1])) GO = null;
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-2]))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","ribbon","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "bouquet") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>
@@ -32,10 +32,10 @@ canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 </style>
 <div id="hint" hidden><button type="button" aria-label="Нажми сюда"><canvas></canvas></button></div>
 <script>
-// Music for any figure: ?music=1 in a browser, go-<name>-m1 in Telegram; 0 turns it off where it is usual.
+// Music for any figure: ?music=1 or 2 (which song) in a browser, go-<name>-m1 or -m2 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
-const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? m === '1' : true; })();
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (m === '1' ? 1 : m === '2' ? 2 : 0) : 1; })();   // 0 none, 1 or 2
 if (MUSIC) document.getElementById('hint').hidden = false;
 // The button is made of letter cells like the bouquet: petal colours, a pale rim, soft volume.
 // The picture is painted once; the graphics card then draws every cell of it, so the glint and the burst cost nothing.
@@ -119,7 +119,7 @@ void main(){vec4 c=texture(uTex,vU); if(c.a<.5) discard; o=vec4(mix(c.rgb,vec3(1
 function startGate(name, loop, speed) {
   const hint = document.getElementById('hint'), cv = hint.querySelector('canvas'), g = MUSIC && cv.getContext('webgl2', {antialias: false});
   if (!g) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
-  const song = new Audio('../bouquet/' + (name ? 'song-to-name.m4a' : 'song-round.m4a')), look = startButton(hint, g, cv);
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`), look = startButton(hint, g, cv);
   song.preload = 'auto';
   let pressed = false, silent = false, warm = false, round = 0, now = 0;
   const gate = {running: false, song,
