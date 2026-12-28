@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>I love you</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..8>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
+if (GO && GO[1] !== "wordheart") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-tap-highlight-color:transparent}
+#old{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#cfcbe8;font:300 17px system-ui,sans-serif}
+#old[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><div id="old" hidden>Обнови Telegram, чтобы это увидеть</div>
+<!--START-->
+<script>
+'use strict';
+// A heart written with small words. Two lights draw the outline, the inside fills from the edge,
+// big words appear in the middle, the heart beats and falls apart from top to bottom.
+
+/* ===================== TEXT ===================== */
+const QUERY = new URLSearchParams(location.search), START = GO ? GO[5] || '' : RAW.replace(/^clean-?/, '');
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-wordheart-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
+// Own text: ?t=title&w=word&n=name in a browser. The title is written large in the middle, the word fills the heart,
+// the letters gather into the name at the end. A single line is both title and word.
+function ownText() {
+  try {
+    let t = QUERY.get('t');
+    if (!t && START) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1] ?? lines[0], 40), clean(QUERY.get('n') ?? lines[2], 24)];
+  } catch (e) { return ['', '', '']; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), TITLE = OWN || 'I love you', WORD = OWNWORD || 'I Love You';
+document.title = TITLE;
+
+/* ===================== TIME, seconds ===================== */
+const RISE = [.2, 1.5], DRAW = [1.95, 5.05], FLASH = 5.25, STAR = 5.5, FILL = [5.75, 7.6], WRITE = [7.95, 8.9];
+const BURST_AT = 11.05, FALL = 1.35, LOOP = NAME ? 21 : 14.5;      // the music fades while the heart falls apart
+const NAME_AT = 12.3, NAME_BREAK = 17.8;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const span = ([a, b], t) => clamp((t - a) / (b - a));
+const beatAt = t => t < FILL[1] - .7 ? 0 : Math.exp(-(((t - FILL[1]) % .8 + .8) % .8) * 5.5) * ease((t - FILL[1] + .7) / .5);
+
+/* ===================== HEART ===================== */
+// Half of the outline from the notch (s = 0) down to the tip (s = 1); the heart is 2 units wide
+const STEPS = 400, HALF = [], LENGTH = [0];
+const curve = a => [Math.sin(a) ** 3, (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16];
+let turnAt = 0, flat = 0; for (let a = 1.8; a < 3; a += .004) { const p = curve(a), q = curve(a + .004), k = (p[0] - q[0]) / (p[1] - q[1]); if (k > flat) { flat = k; turnAt = a; } }
+for (let i = 0; i <= STEPS; i++) {                           // from the flattest place the side goes straight to the tip
+  const a = Math.PI * i / STEPS, p = curve(Math.min(a, turnAt)), k = Math.max(0, (a - turnAt) / (Math.PI - turnAt)); HALF.push([p[0] * (1 - k), p[1] - p[0] / flat * k]);
+  if (i) LENGTH.push(LENGTH[i - 1] + Math.hypot(HALF[i][0] - HALF[i - 1][0], HALF[i][1] - HALF[i - 1][1]));
+}
+const TOP = Math.max(...HALF.map(p => p[1])), TIP = HALF[STEPS][1], MIDDLE = (TOP + TIP) / 2;
+function outline(s, side = 1) {                              // point at a part of the length, with the direction to the inside
+  const want = clamp(s) * LENGTH[STEPS]; let a = 0, b = STEPS; while (b - a > 1) { const m = a + b >> 1; LENGTH[m] > want ? b = m : a = m; }
+  const k = (want - LENGTH[a]) / (LENGTH[b] - LENGTH[a] || 1), p = HALF[a], q = HALF[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  return [side * (p[0] + (q[0] - p[0]) * k), p[1] + (q[1] - p[1]) * k, side * (q[1] - p[1]) / l, -(q[0] - p[0]) / l];
+}
+// Distance to the outline (minus inside) and the nearest part of the outline, on a grid
+const GW = 160, GH = 160, BOX = [1.6, 1.6], FIELD = new Float32Array(GW * GH * 4);
+for (let j = 0; j < GH; j++) for (let i = 0; i < GW / 2; i++) {
+  const x = -((i + .5) / GW * 2 - 1) * BOX[0], y = ((j + .5) / GH * 2 - 1) * BOX[1] + MIDDLE;
+  let best = 9, at = 0, inside = false;
+  for (let n = 0; n < STEPS; n += 2) {
+    const p = HALF[n], q = HALF[n + 2], ex = q[0] - p[0], ey = q[1] - p[1], k = clamp(((x - p[0]) * ex + (y - p[1]) * ey) / (ex * ex + ey * ey || 1)), d = Math.hypot(x - p[0] - ex * k, y - p[1] - ey * k);
+    if (d < best) { best = d; at = LENGTH[n] + (LENGTH[n + 2] - LENGTH[n]) * k; }
+    if (p[1] > y !== q[1] > y && x < p[0] + (y - p[1]) / ey * ex) inside = !inside;
+  }
+  for (const c of [i, GW - 1 - i]) FIELD.set([inside ? -best : best, at / LENGTH[STEPS], 0, 1], (j * GW + c) * 4);
+}
+const CORE = -.08, AROUND = 720, REACH = new Float32Array(AROUND + 1); {   // how far the outline is from the middle in every direction, 0 is up
+  let n = 0; const turn = p => Math.atan2(p[0], p[1] - CORE);
+  for (let i = 0; i <= AROUND; i++) { const a = i / AROUND * Math.PI; while (n < STEPS - 1 && turn(HALF[n + 1]) < a) n++; const k = clamp((a - turn(HALF[n])) / (turn(HALF[n + 1]) - turn(HALF[n]) || 1)), at = q => Math.hypot(HALF[q][0], HALF[q][1] - CORE); REACH[i] = at(n) + (at(n + 1) - at(n)) * k; }
+}
+const inward = (x, y) => clamp(1 - Math.hypot(x, y - CORE) / REACH[Math.round(Math.atan2(Math.abs(x), y - CORE) / Math.PI * AROUND)]);   // 0 at the outline, 1 in the middle
+for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) FIELD[(j * GW + i) * 4 + 2] = inward(((i + .5) / GW * 2 - 1) * BOX[0], ((j + .5) / GH * 2 - 1) * BOX[1] + MIDDLE);
+function depth(x, y) {                                       // how far inside the heart a point is
+  const i = clamp(Math.round((x / BOX[0] + 1) / 2 * GW - .5), 0, GW - 1), j = clamp(Math.round(((y - MIDDLE) / BOX[1] + 1) / 2 * GH - .5), 0, GH - 1);
+  return -FIELD[(j * GW + i) * 4];
+}
+
+/* ===================== LETTERS ===================== */
+let seedNow = 7; const rnd = () => { seedNow = (seedNow * 16807) % 2147483647; return seedNow / 2147483647; };
+// A long phrase is cut between words, so that the edge of the heart stays clean
+const PIECES = WORD.split(' ').reduce((a, w) => { const l = a[a.length - 1]; if (l !== undefined && Array.from(l + ' ' + w).length <= 12) a[a.length - 1] = l + ' ' + w; else a.push(w); return a; }, []).map(w => Array.from(w));
+const HEARTS = '\u0001', BLOCK = '\u0002', GLYPHS = [HEARTS, BLOCK, ...new Set(PIECES.flat().filter(c => c !== ' '))];
+const ADVANCE = .0192, TALL = 1.75, data = []; let count = 0;   // width of a usual letter; its cell is taller than wide
+// kind: 0 outline, 1 inside, 2 crumbs of the big words, 3 letters of the name
+function put(kind, x, y, glyph, size, order, bright, word, tx = 0, ty = 0) { data.push(x, y, glyph, size, order, bright, word, rnd(), tx, ty, kind, rnd()); count++; }
+function write(kind, piece, x, y, size, order, bright) {
+  const word = rnd(), w = ADVANCE * size;
+  piece.forEach((c, i) => { if (c !== ' ') put(kind, x + (i - (piece.length - 1) / 2) * w, y, GLYPHS.indexOf(c), size, typeof order === 'number' ? order : order(x + (i - (piece.length - 1) / 2) * w), bright, word); });
+}
+const fits = p => Math.min(1, 12 / p.length);
+const mean = PIECES.reduce((a, p) => a + p.length * fits(p) ** 2, 0) / PIECES.length;
+for (let i = 0, n = Math.round(6400 / Math.max(mean, 2.5)); i < n; i++) {
+  const s = (i + rnd()) / n, side = i % 2 ? 1 : -1, [x, y, nx, ny] = outline(s, side), p = PIECES[i % PIECES.length], into = .055 * rnd() ** 1.2;
+  let size = (.62 + .55 * rnd()) * fits(p); const near = (y - TIP) / .32; if (near < 1 && s > .5) size *= .55 + .45 * near;
+  const half = p.length * ADVANCE * size / 2, room = Math.max(0, Math.abs(x) - half + .022); let cx = x + nx * (half * .85 * clamp(s / .1) + into) + (rnd() - .5) * .03;
+  if (s > .5) cx = side * clamp(side * cx, 0, room);          // near the tip the two sides meet
+  write(0, p, cx, y + ny * (.012 + into * .8), size, s, .45 + .55 * rnd());
+}
+for (let i = 0, n = Math.round(11500 / Math.max(mean, 2.5)), guard = 0; i < n && guard < n * 40; guard++) {
+  const p = rnd() < .02 ? [HEARTS] : PIECES[i % PIECES.length], x = rnd() * 2 - 1, y = TIP + (TOP - TIP) * rnd(), size = (p[0] === HEARTS ? 1.1 : .62 + .8 * rnd() ** 2) * fits(p), half = p.length * ADVANCE * size / 2;
+  if (Math.min(depth(x - half, y), depth(x + half, y)) < .015) continue;
+  write(1, p, x, y, size, at => inward(at, y), rnd() < .09 ? 1 : .12 + .4 * rnd()); i++;
+}
+
+/* ===================== BIG WORDS ===================== */
+const SERIF = 'Cambria, Constantia, "Palatino Linotype", Georgia, "Noto Serif", "Times New Roman", serif';
+const pad = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', {willReadFrequently: true})]; };
+const [, ruler] = pad(8, 8); ruler.font = `500 100px ${SERIF}`;
+const wide = s => ruler.measureText(s).width / 100;
+function wrap(text, width, height, most) {                  // the largest letters that fit into the box
+  let best = {size: 0}; const words = text.split(' ');
+  for (let n = 1; n <= Math.min(4, words.length); n++) {
+    let limit = 0, lines; const total = wide(text);
+    for (limit = total / n; ; limit += total / 40) { lines = words.reduce((a, w) => { const l = a[a.length - 1]; if (l && wide(l + ' ' + w) <= limit + 1e-6) a[a.length - 1] = l + ' ' + w; else a.push(w); return a; }, []); if (lines.length <= n) break; }
+    const size = Math.min(most, width / Math.max(...lines.map(wide)), height / (lines.length * 1.12)); if (size > best.size * 1.05) best = {size, lines};
+  }
+  return best;
+}
+const CAPTION = wrap(TITLE, 1.2, .62, .27), CAPY = .1, LETTERS = [], EM = 96, CELL = 192;
+CAPTION.lines.forEach((line, r) => {
+  const y = CAPY + ((CAPTION.lines.length - 1) / 2 - r) * CAPTION.size * 1.12, w = wide(line); let before = '';
+  for (const c of Array.from(line)) { const x0 = wide(before); before += c; if (c !== ' ') LETTERS.push({c, x: (x0 + wide(before) - w) / 2 * CAPTION.size, y}); }
+});
+const CAPHALF = [Math.max(...CAPTION.lines.map(wide)) * CAPTION.size / 2, CAPTION.lines.length * CAPTION.size * .5];
+// Every big letter is kept twice: sharp above, soft below. The soft one is a shadow, Safari has no blur filter
+const CROSS = Math.min(20, LETTERS.length), DOWN = Math.ceil(LETTERS.length / CROSS), [sheet, sc] = pad(CROSS * CELL, DOWN * CELL * 2);
+sc.font = `500 ${EM}px ${SERIF}`; sc.textAlign = 'center'; sc.fillStyle = '#fff';
+LETTERS.forEach((l, i) => {
+  const x = (i % CROSS + .5) * CELL, y = Math.floor(i / CROSS) * CELL + CELL * .5 + EM * .3; sc.fillText(l.c, x, y);
+  sc.save(); sc.beginPath(); sc.rect(x - CELL / 2, DOWN * CELL + Math.floor(i / CROSS) * CELL, CELL, CELL); sc.clip(); sc.shadowColor = '#fff'; sc.shadowBlur = 26; sc.shadowOffsetX = 9000;
+  sc.fillText(l.c, x - 9000, y + DOWN * CELL); sc.fillText(l.c, x - 9000, y + DOWN * CELL); sc.restore();
+});
+function dots(lines, size, middle, across, each) {          // walks over the cells covered by some words
+  const step = size / across, w = Math.ceil(Math.max(...lines.map(wide)) * across * 1.12) + 4, h = Math.ceil(lines.length * 1.12 * across) + 2, k = 4, [, c] = pad(w * k, h * k);
+  c.font = `600 ${across * k}px ${SERIF}`; c.textAlign = 'center'; c.fillStyle = '#fff'; lines.forEach((l, r) => c.fillText(l, w * k / 2, (r + .82) * 1.12 * across * k + k));
+  const d = c.getImageData(0, 0, w * k, h * k).data;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = 0; for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) a += d[((j * k + v) * w * k + i * k + u) * 4 + 3]; if (a / k / k > 95) each((i + .5 - w / 2) * step, middle + (h / 2 - j - .5) * step, step); }
+}
+{ const across = clamp(Math.sqrt(9000 / Math.max(1, TITLE.length)), 14, 34); dots(CAPTION.lines, CAPTION.size, CAPY, across, (x, y, step) => put(2, x, y, 1, step / ADVANCE * .98, rnd(), .8 + .2 * rnd(), rnd())); }
+const NAMED = NAME ? wrap(NAME, 1.72, .8, .6) : null;
+if (NAME) {                                                  // letters of the word fly from the heart into the name
+  const flat = PIECES.flat().filter(c => c !== ' '); let n = 0;
+  dots(NAMED.lines, NAMED.size, MIDDLE, 26, (tx, ty, step) => { let x, y; do { x = rnd() * 2 - 1; y = TIP + (TOP - TIP) * rnd(); } while (depth(x, y) < .02); put(3, x, y, GLYPHS.indexOf(flat[n++ % flat.length]), step / ADVANCE * 1.25, rnd(), .7 + .3 * rnd(), rnd(), tx, ty); });
+}
+
+/* ===================== DRAWING ===================== */
+const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2', {antialias: false, alpha: false, powerPreference: 'high-performance'});
+if (!gl) { document.getElementById('old').hidden = false; throw new Error('WebGL2 is not available'); }
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+uniform float T, clock, beat, swell, head, fill, front, S, dying; uniform vec2 res, mid, tilt; uniform vec3 tap;
+float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+vec4 place(vec2 p) {                                        // heart units -> screen; a finger tilts the plane
+  float grow = 1. + .013 * beat + swell; p = (p - vec2(0., ${MIDDLE.toFixed(5)})) * grow;
+  vec3 q = vec3(p, 0.); q.xz = mat2(cos(tilt.x), -sin(tilt.x), sin(tilt.x), cos(tilt.x)) * q.xz; q.yz = mat2(cos(tilt.y), -sin(tilt.y), sin(tilt.y), cos(tilt.y)) * q.yz;
+  float w = 1. - q.z / 4.5; vec2 px = mid + q.xy * S / w; return vec4((px / res * 2. - 1.) * w, 0., w);
+}
+vec2 wave(vec2 p) { vec2 d = p - tap.xy; float l = length(d); return d / max(l, .001) * exp(-pow((l - tap.z * 1.7) / .13, 2.)) * exp(-tap.z * 1.7); }
+`;
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, HEAD + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return {p, u};
+}
+const CORNER = 'vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;';
+// The light of the body and around it
+const body = program(`out vec2 p; void main() { ${CORNER} p = corner * vec2(${BOX.map(b => b.toFixed(3))}) + vec2(0., ${MIDDLE.toFixed(5)}); gl_Position = place(p); }`, `
+in vec2 p; out vec4 o; uniform sampler2D field; uniform vec2 capHalf; uniform float written;
+void main() {
+  vec4 f = texture(field, (p - vec2(0., ${MIDDLE.toFixed(5)})) / vec2(${BOX.map(b => b.toFixed(3))}) * .5 + .5); float d = f.x, s = f.y;
+  float deep = f.z, in_ = smoothstep(.012, -.02, d), edge = smoothstep(1.6, 1.35, max(abs(p.x), abs(p.y - ${MIDDLE.toFixed(5)})));
+  float got = smoothstep(0., .3, fill * 1.32 - deep), left = smoothstep(front + .1, front - .16, p.y + .05 * sin(p.x * 31.) + .04 * sin(p.x * 57. + 2.)), row = hash(floor(p.y * 90.) + floor(p.x * 9. + hash(floor(p.y * 90.)) * 9.) * 7.);
+  vec3 c = in_ * mix(vec3(.012, .012, .13) * smoothstep(0., .25, fill), vec3(.315, .275, .80) * (.88 + .17 * row) * (1. + .16 * beat) * mix(1.1, .92, deep), got);
+  vec2 q = abs(p - vec2(0., ${CAPY.toFixed(3)})) - capHalf; c *= 1. - .26 * written * exp(-max(max(q.x, q.y) + .03, 0.) * 13.);                // darker behind the big words
+  float out_ = max(d, 0.), power = smoothstep(.25, 1., fill) * (.75 + .6 * beat + swell * 5.);
+  c += (1. - in_) * power * (vec3(.29, .23, .98) * exp(-out_ * 13.) * .8 + vec3(.12, .09, .55) * exp(-out_ * 5.) * .30);
+  c += vec3(.22, .12, .70) * exp(-abs(d) * 26.) * .34 * step(s, head) * (1. - .6 * fill);                                                       // the outline shines a little before the inside is filled
+  c *= edge * left * (1. - .55 * dying);
+  c += (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3)) + fract(clock)) - .5) / 190. * step(.004, c.b); o = vec4(max(c, 0.), 0.);
+}`);
+const letters = program(`
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c;
+out vec2 uv; out vec4 tint; flat out float glyph; flat out float plain, cover; uniform float nameAge, nameOff, crumbs; uniform vec2 capHalf; uniform float written;
+void main() {
+  ${CORNER} vec2 p = a.xy; float size = a.w, order = b.x, bright = b.y, word = b.z, r = b.w, kind = c.z, r2 = c.w, show = 1., thin = 1., high = 1., flash = 0.; vec3 col;
+  float own = .5 + .5 * sin(clock * (1.1 + word * 2.2) + word * 80.);                                                                            // every word shines at its own time
+  if (kind < .5) {
+    float old = (head - order) * 7. - word * .25; show = smoothstep(0., .22, old); flash = exp(-max(old, 0.) * 2.6);
+    float rope = .5 + .5 * sin(p.y * 21. + p.x * 9. * sign(p.x) + clock * 1.3 + word * 2.2);
+    col = mix(vec3(.66, .45, .95), vec3(1., .80, .96), clamp(rope * .75 + word * .35, 0., 1.)) * (.48 + .62 * bright * (.25 + .75 * rope)); col += vec3(.8, .7, .8) * pow(own, 24.) * .5;
+  } else if (kind < 1.5) {
+    show = smoothstep(0., .1, fill * 1.32 - order - word * .13); flash = exp(-max(fill * 1.32 - order - word * .13, 0.) * 9.) * .4 * step(fill, .999);
+    col = mix(vec3(.46, .42, .95), vec3(.86, .80, 1.), bright * bright) * (.28 + .52 * bright) + vec3(.72, .66, .85) * pow(own, 40.) * .75;
+    vec2 q = abs(p - vec2(0., ${CAPY.toFixed(3)})) - capHalf; col *= 1. - .5 * written * exp(-max(max(q.x, q.y) + .02, 0.) * 16.);
+  } else if (kind < 2.5) { col = mix(vec3(1., .95, 1.), vec3(.86, .68, 1.), crumbs) * bright * .95; show = smoothstep(0., .3, crumbs); }
+  else col = mix(vec3(.72, .56, 1.), vec3(1., .86, 1.), bright) * (.75 + .25 * own);
+  vec2 w = wave(p); p += w * .06; col += vec3(.8, .65, 1.) * length(w) * .9;
+  if (kind < 2.5) {
+    if (kind > 1.5) { p += vec2(sin(r * 60. + clock * 5.) * .010, (r2 * .075 - .012)) * crumbs * crumbs * smoothstep(0., 1., crumbs); high = 1. + crumbs * 1.6 * r2; }
+    // the front goes down, letters above it fly up as thin sparks; a few leave the top earlier
+    float early = kind < .5 && r2 < .035 ? smoothstep(.1, .75, p.y) * 1.25 * r / .5 : 0.;
+    float a_ = T - ${BURST_AT.toFixed(2)} - (${TOP.toFixed(4)} - p.y) / ${(TOP - TIP).toFixed(4)} * ${FALL.toFixed(2)} - word * .13 - r * .12 + early;
+    if (a_ > 0.) {
+      float k = 1. - exp(-a_ * 3.2); vec2 fly = vec2((r - .5) * .34 + p.x * .10, .10 + .42 * r2); p += fly * k + vec2(sin(a_ * 6. + r * 40.) * .012 * a_, 0.);
+      thin = mix(1., .32, smoothstep(0., .12, a_)); high = mix(high, .75 + .5 * r2, smoothstep(0., .1, a_)); show *= smoothstep(.45 + .55 * r * r, .05, a_) * (r2 > .22 ? smoothstep(.16, .02, a_) : 1.);
+      col = mix(col, mix(vec3(.62, .50, 1.), vec3(1., .88, 1.), step(.8, r)) * 1.25, smoothstep(0., .2, a_)); flash = 0.;
+    }
+  } else {                                                                                                                                        // from the heart into the name, later up and away
+    float start = (${TOP.toFixed(4)} - p.y) / ${(TOP - TIP).toFixed(4)} * ${FALL.toFixed(2)}, a_ = T - ${BURST_AT.toFixed(2)} - start; if (a_ < 0.) show = 0.;
+    float till = ${(NAME_AT - BURST_AT).toFixed(2)} + 1.5 * r - start, e = clamp(a_ / max(till, .7), 0., 1.); e = e * e * (3. - 2. * e);
+    vec2 from = p + vec2((r - .5) * .5, .3 * r2) * (1. - exp(-max(a_, 0.) * 2.)), to = c.xy, d = to - from; float arc = sin(e * 3.1416); p = mix(from, to, e) + vec2(-d.y, d.x) * arc * .35 * (r2 - .5) + vec2(0., .10 * arc * r);
+    show *= smoothstep(0., .3, a_) * mix(.55, 1., e); size *= mix(.7, 1., e); high = 1.;
+    float b_ = nameOff - (c.x + 1.) * .35 - word * .25; if (b_ > 0.) { p += vec2((r - .5) * .3, .12 + .4 * r2) * (1. - exp(-b_ * 2.6)); thin = mix(1., .35, smoothstep(0., .15, b_)); show *= smoothstep(.45 + .5 * r, .05, b_); }
+  }
+  col = mix(col, vec3(1., .95, 1.), flash * .75); size *= 1. + flash * .12;
+  uv = corner * vec2(.5, -.5) + .5; cover = kind > .5 && kind < 1.5 ? .3 : .68; glyph = a.z; plain = step(1.5, kind) * step(kind, 2.5); tint = vec4(col, show); vec2 half_ = vec2(thin, high * (plain > .5 ? 1. : ${TALL.toFixed(2)})) * size * ${(ADVANCE / 2).toFixed(6)};
+  gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : place(p + corner * half_ * (plain > .5 ? 1. : 1.12));
+}`, `
+in vec2 uv; in vec4 tint; flat in float glyph; flat in float plain, cover; out vec4 o; uniform sampler2D atlas; uniform float glyphs;
+void main() { float m = plain > .5 ? 1. : texture(atlas, vec2((glyph + clamp(uv.x, .02, .98)) / glyphs, uv.y), -.7).a; float a = min(m * tint.a * 1.15, 1.); o = vec4(tint.rgb * a, a * cover); }`);
+const big = program(`
+layout(location=0) in vec4 a; layout(location=1) in vec2 b; out vec2 uv; flat out vec2 cell; flat out float on; uniform float typed, gone, em;
+void main() { ${CORNER} on = clamp((typed - b.x) / 2.2, 0., 1.); uv = corner * vec2(.5, -.5) + .5; cell = a.zw; vec2 p = a.xy + vec2(0., .012 * (1. - on)); p += wave(p) * .05;
+  gl_Position = on <= 0. || gone >= 1. ? vec4(2., 2., 2., 1.) : place(p + corner * em * ${(CELL / EM / 2).toFixed(4)}); }`, `
+in vec2 uv; flat in vec2 cell; flat in float on; out vec4 o; uniform sampler2D sheet; uniform vec2 cells; uniform float gone;
+void main() {
+  vec2 q = (cell + clamp(uv, .004, .996)) / cells; float sharp = texture(sheet, q * vec2(1., .5)).a, soft = texture(sheet, q * vec2(1., .5) + vec2(0., .5)).a, k = smoothstep(.35, 1., on);
+  float m = mix(soft * .8, sharp, k) * smoothstep(0., .5, on); float left = 1. - gone; o = vec4((vec3(1., .985, 1.) * m + vec3(.62, .52, 1.) * soft * .42 * on) * left, m * .92 * left);
+}`);
+const lights = program(`
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; out vec2 q; flat out vec2 k;
+void main() { ${CORNER} q = corner; k = b.yz; float s = sin(b.x), c = cos(b.x); gl_Position = place(a.xy + mat2(c, s, -s, c) * (corner * a.zw)); }`, `
+in vec2 q; flat in vec2 k; out vec4 o;
+void main() { float r = length(q); if (r > 1.) discard; float f = 1. - r, core = smoothstep(.70, .93, f), halo = f * f * (.35 + .65 * f); o = vec4((vec3(1., .96, 1.) * core * k.y + vec3(.42, .33, 1.) * halo) * k.x, 0.); }`);
+const nameGlow = program(`out vec2 uv; uniform vec2 half_; void main() { ${CORNER} uv = corner * vec2(.5, -.5) + .5; gl_Position = place(corner * half_ + vec2(0., ${MIDDLE.toFixed(5)})); }`, `
+in vec2 uv; out vec4 o; uniform sampler2D sheet; uniform float power; void main() { o = vec4(vec3(.26, .20, 1.) * texture(sheet, uv).a * power, 0.); }`);
+
+const buffer = values => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW); return b; };
+function mesh(values, sizes) {
+  const v = gl.createVertexArray(), stride = sizes.reduce((a, b) => a + b) * 4; gl.bindVertexArray(v); const b = buffer(values);
+  sizes.reduce((at, n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, at); gl.vertexAttribDivisor(i, 1); return at + n * 4; }, 0); return {v, b};
+}
+const text = mesh(new Float32Array(data), [4, 4, 4]), caption = mesh(new Float32Array(LETTERS.flatMap((l, i) => [l.x, l.y, i % CROSS, Math.floor(i / CROSS), i, 0])), [4, 2]);
+const LIGHTS = 72, spots = new Float32Array(LIGHTS * 8), spotMesh = mesh(spots, [4, 4]), empty = gl.createVertexArray();
+function texture(unit, make, mip) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); make(); if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+}
+const picture = c => () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+texture(0, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, GW, GH, 0, gl.RGBA, gl.FLOAT, FIELD));
+{ const w = 48, h = Math.round(w * TALL), [c, x] = pad(w * GLYPHS.length, h); x.fillStyle = '#fff'; x.textAlign = 'center';
+  GLYPHS.forEach((g, i) => { x.save(); x.beginPath(); x.rect(i * w, 0, w, h); x.clip(); x.translate((i + .5) * w, h * .72);
+    if (g === HEARTS) { x.beginPath(); HALF.concat(HALF.slice().reverse().map(p => [-p[0], p[1]])).forEach(p => x.lineTo(p[0] * w * .46, -p[1] * w * .46 - h * .2)); x.fill(); }
+    else if (g !== BLOCK) { x.font = `600 ${w * 1.62}px Consolas, Menlo, "DejaVu Sans Mono", "Roboto Mono", monospace`; x.scale(Math.min(1, w * .98 / (x.measureText(g).width || 1)), 1); x.fillText(g, 0, 0); } x.restore(); });
+  texture(1, picture(c), true); }
+texture(2, picture(sheet), true);
+let glowHalf = [1, 1];
+if (NAME) { const k = 150 / NAMED.size, [c, x] = pad(Math.min(2048, Math.ceil(2.6 * k)), Math.ceil((NAMED.lines.length * 1.12 * NAMED.size + .7) * k)); glowHalf = [c.width / k / 2, c.height / k / 2];
+  x.font = `600 150px ${SERIF}`; x.textAlign = 'center'; x.shadowColor = '#fff'; x.shadowBlur = 60; x.shadowOffsetX = 9000; x.fillStyle = '#fff'; NAMED.lines.forEach((l, r) => x.fillText(l, c.width / 2 - 9000, .35 * k + (r + .8) * 1.12 * 150)); texture(3, picture(c), false); }
+
+let W = 0, H = 0, D = 1, maxDpr = 3, S = 1, mid = [0, 0];
+function layout() {
+  W = innerWidth; H = innerHeight; if (!W || !H) return;
+  D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+  const up = inset('top') + 14, down = inset('bottom') + 14, free = H - up - down; S = Math.min(W * .445, free * .43) * D; mid = [W / 2 * D, (down + free * .5) * D];
+}
+let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); if (window.still) draw(still, still); }, 80); });
+
+/* ===================== FINGER ===================== */
+const hand = {down: false, x: 0, y: 0, moved: 0, tilt: [0, 0], goal: [0, 0], tap: [0, 0, 9]};
+canvas.addEventListener('pointerdown', e => { hand.down = true; hand.x = e.clientX; hand.y = e.clientY; hand.moved = 0; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+canvas.addEventListener('pointermove', e => {
+  if (!hand.down) return; const dx = e.clientX - hand.x, dy = e.clientY - hand.y; hand.x = e.clientX; hand.y = e.clientY; hand.moved += Math.hypot(dx, dy);
+  hand.goal = [clamp(hand.goal[0] + dx * .006, -.8, .8), clamp(hand.goal[1] + dy * .006, -.6, .6)];
+});
+const release = e => {
+  if (!hand.down) return; hand.down = false; hand.goal = [0, 0]; if (e.type !== 'pointerup' || hand.moved > 9) return;
+  hand.tap = [(e.clientX * D - mid[0]) / S, ((H - e.clientY) * D - mid[1]) / S + MIDDLE, 0]; try { tg.HapticFeedback.impactOccurred('light'); } catch (err) {}
+};
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+
+/* ===================== FRAME ===================== */
+let used = 0; const spot = (x, y, rx, ry, angle, power, white) => { if (used < LIGHTS && power > .003) spots.set([x, y, rx, ry, angle, power, white, 0], used++ * 8); };
+function shine(t) {                                          // the lights that draw the heart
+  used = 0; const [cx, cy] = HALF[0], low = -1.9 + MIDDLE;
+  if (t > RISE[0] && t < DRAW[0] + .25) {                    // rises from below, waits in the notch
+    const at = x => low + (cy - low) * (1 - (1 - clamp((x - RISE[0]) / (RISE[1] - RISE[0]))) ** 2), y = at(t), on = ease((t - RISE[0]) / .25) * (1 - ease((t - DRAW[0]) / .25)), wait = ease((t - RISE[1]) / .3);
+    for (let i = 1; i < 26; i++) { const back = at(t - i * .013); spot(cx + Math.sin(i * 7.3) * .002 * i / 6, back, .02 * (1 - i / 34), .035, 0, on * (1 - i / 26) * .75 * (1 - wait), 1); }
+    const r = .15 + .06 * wait * (1 + .25 * Math.sin(t * 17)); spot(cx, y, r, r, 0, on * 1.1, 1);
+  }
+  const s = drawn(t);
+  if (t > DRAW[0] - .05 && t < FLASH + .05) for (const side of [-1, 1]) {   // two heads with bright tails
+    const on = ease((t - DRAW[0] + .05) / .2) * (1 - ease((t - FLASH + .1) / .15));
+    for (let i = 1; i < 16; i++) { const at = s - i * .0045; if (at < 0) break; const [x, y] = outline(at, side); spot(x, y, .022 * (1 - i / 20), .022 * (1 - i / 20), 0, on * (1 - i / 16) * .8, 1); }
+    const [x, y] = outline(s, side), r = .175 + .010 * Math.sin(t * 31 + side); spot(x, y, r, r, 0, on * 1.15, 1);
+  }
+  const f = t < FLASH ? ease((t - FLASH + .3) / .3) : 1 - ease((t - FLASH) / .4); if (f > 0 && t > DRAW[0]) { spot(0, TIP, .42 * f, .46 * f, 0, 1.5 * f, .9); spot(0, TIP + .03, .16 * f, .20 * f, 0, 1.1 * f, 1.2); }
+  const k = (t - STAR) / .42;                                // thin rays when they meet
+  if (k > -.3 && k < 1) { const g = k < 0 ? 1 : (1 - k) ** 2; spot(0, TIP, .22 * g, .22 * g, 0, 1.2 * g, .8); }
+  if (k > 0 && k < 1) for (let i = 0; i < 17; i++) { const a = i / 17 * 6.283 + Math.sin(i * 9.1) * .3, l = (.07 + .12 * Math.abs(Math.sin(i * 5.7))) * (1 - (1 - k) ** 3); spot(Math.cos(a) * l * 1.2, TIP + Math.sin(a) * l, l * .85, .010, a, (1 - k) * 4.5, 1); }
+}
+const drawn = t => { const k = span(DRAW, t); return k * .72 + .28 * ease(k); };
+const values = {};
+function use(prog, more = {}) {
+  gl.useProgram(prog.p);
+  for (const o of [values, more]) for (const n in o) { const at = prog.u[n], v = o[n]; if (at) Array.isArray(v) ? gl[`uniform${v.length}f`](at, ...v) : gl.uniform1f(at, v); }
+  for (const [n, unit] of [['field', 0], ['atlas', 1]]) if (prog.u[n]) gl.uniform1i(prog.u[n], unit);
+}
+function draw(time, clock) {
+  if (!canvas.width) return; const t = time % LOOP, typed = span(WRITE, t), gone = ease((t - BURST_AT + .42) / .3), age = t - BURST_AT;
+  const reach = age < 0 ? 9 : TOP + .06 - age / FALL * (TOP - TIP + .1);
+  Object.assign(values, {T: t, clock, beat: Math.min(1.3, beatAt(t) * (1 - ease(age / .3)) + Math.exp(-hand.tap[2] * 5) * .8), swell: .075 * ease((t - 9.6) / 1.6) ** 2, head: t < DRAW[0] ? -1 : drawn(t) + (t > DRAW[1] ? .5 : 0), fill: span(FILL, t), front: reach,
+    S, dying: ease(age / .5), res: [canvas.width, canvas.height], mid, tilt: hand.tilt, tap: hand.tap, capHalf: CAPHALF, written: ease(typed * 1.4) * (1 - ease((age + .2) / .4)), typed: typed * (LETTERS.length + 2.2), gone, em: CAPTION.size, crumbs: ease((age + .55) / .85), nameAge: t - NAME_AT, nameOff: t - NAME_BREAK});
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  if (t > DRAW[0] && age < FALL + .4) { use(body); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (NAME && t > NAME_AT) { const on = ease((t - NAME_AT - .5) / 1.2) * (1 - ease((t - NAME_BREAK) / 1)); if (on > 0) { use(nameGlow, {half_: glowHalf, power: on * (.75 + .1 * Math.sin(t * 4))}); gl.uniform1i(nameGlow.u.sheet, 3); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }
+  if (t > DRAW[0]) { use(letters, {glyphs: GLYPHS.length}); gl.bindVertexArray(text.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); }
+  if (typed > 0 && gone < 1) { use(big, {cells: [CROSS, DOWN]}); gl.uniform1i(big.u.sheet, 2); gl.bindVertexArray(caption.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, LETTERS.length); }
+  shine(t); if (used) { use(lights); gl.bindVertexArray(spotMesh.v); gl.bindBuffer(gl.ARRAY_BUFFER, spotMesh.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, spots, 0, used * 8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, used); }
+}
+const gate = startGate(NAME, LOOP, SPEED);
+let clock = 0, last = 0, slow = 0, frames = 0;
+window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t, t); };
+function tick(now) {
+  requestAnimationFrame(tick); const ms = now - last; last = now; if (window.still) return;
+  if (gate.wait()) return;
+  const dt = Math.min(ms / 1000, .1); if (gate.running) { clock += dt * SPEED; gate.follow(clock); } hand.tap[2] += dt;
+  for (const i of [0, 1]) hand.tilt[i] += (hand.goal[i] - hand.tilt[i]) * (1 - Math.exp(-dt * (hand.down ? 14 : 5)));
+  draw(clock, clock);
+  if (ms < 200 && clock > 1) { slow += ms; if (++frames === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = frames = 0; } }   // weak phone: fewer pixels
+}
+layout(); draw(0, 0); window.ready = true; requestAnimationFrame(t => { last = t; tick(t); });
+
+let tg = null;
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    tg = window.Telegram && window.Telegram.WebApp; if (!tg) return;
+    for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor('#000000'), () => tg.setBackgroundColor('#000000'), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {}
+  };
+  document.head.appendChild(script);
+}
+</script>
+</body>
+</html>
