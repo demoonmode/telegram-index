@@ -23,6 +23,7 @@
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
 | `bouquet` | букет с песней, открывается кнопкой | https://t.me/fundownbot/letter?startapp=go-bouquet |
 | `fir` | ёлка с игрушками «с новым годом» | https://t.me/fundownbot/letter?startapp=go-fir |
+| `ball` | ёлочный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-ball |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
