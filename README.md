@@ -21,6 +21,7 @@
 | `pizza` | пицца, которую кусают | https://t.me/fundownbot/letter?startapp=go-pizza |
 | `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 | `wordheart` | сердце из слов «I love you»: два огонька рисуют контур; окна с кодом нет, надпись в центре | https://t.me/fundownbot/letter?startapp=go-wordheart |
+| `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
 | `bouquet` | букет с песней, открывается кнопкой | https://t.me/fundownbot/letter?startapp=go-bouquet |
 | `fir` | ёлка с игрушками «с новым годом» | https://t.me/fundownbot/letter?startapp=go-fir |
@@ -43,7 +44,7 @@
 
 Скорость: `?speed=1.5` (от 0.5 до 3), в Telegram `go-bear-s150`. Порядок частей: `go-<папка>-clean-m1-s150-t<текст>`.
 
-Музыка: `?music=1`, `2` или от `4` до `10` (девять песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m10`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
+Музыка: `?music=1`, `2` или от `4` до `11` (десять песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m11`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` и `cry` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
 
 Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 
