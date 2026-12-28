@@ -26,6 +26,12 @@
 | `ball` | ёлочный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-ball |
 | `rosebud` | бутон розы «моя роза» | https://t.me/fundownbot/letter?startapp=go-rosebud |
 | `lilystem` | лилия с бутонами «самой нежной» | https://t.me/fundownbot/letter?startapp=go-lilystem |
+| `lily` | лилия «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-lily |
+| `lilybunch` | букет лилий «для тебя» | https://t.me/fundownbot/letter?startapp=go-lilybunch |
+| `rose` | роза «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rose |
+| `rosedome` | роза под куполом «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rosedome |
+| `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |
+| `globe` | снежный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-globe |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
