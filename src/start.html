@@ -9,6 +9,13 @@
 </style>
 <div id="hint" hidden><button type="button">Нажми сюда</button></div>
 <script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
 // Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.

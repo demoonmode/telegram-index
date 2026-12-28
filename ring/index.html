@@ -16,10 +16,10 @@ if (GO && GO[1] !== "ring") { document.documentElement.style.display = "none"; l
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  #title { position: fixed; top: 20px; left: 16px; right: 16px; text-align: center; pointer-events: none;
+  #title { position: fixed; top: calc(20px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)); left: 16px; right: 16px; text-align: center; pointer-events: none;
     font: 300 16px/1.3 Inter, "SF Pro Display", Roboto, system-ui, sans-serif; letter-spacing: .03em; color: #e6e0e3; }
   #caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 3px; vertical-align: -.16em; background: #e6e0e3; }
-  #panel { position: fixed; left: 10px; right: 10px; bottom: calc(6px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto;
+  #panel { position: fixed; left: 10px; right: 10px; bottom: calc(6px + max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px))); max-width: 560px; margin: 0 auto;
     height: 158px; border-radius: 13px; overflow: hidden; background: #0d0e13; border: 1px solid #1c1a22;
     font: 9.2px/14.5px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace; transition: transform .45s, opacity .35s; }
   #panel.hidden { transform: translateY(115%); opacity: 0; pointer-events: none; }
@@ -51,6 +51,13 @@ if (GO && GO[1] !== "ring") { document.documentElement.style.display = "none"; l
 </style>
 <div id="hint" hidden><button type="button">Нажми сюда</button></div>
 <script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
 // Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
@@ -250,7 +257,7 @@ let goal = null, places = [], tied = -1, maxDpr = 3, D = 1, cols, rows, cw, ch, 
 function layout() {
   const W = innerWidth, H = innerHeight; if (!W || !H) return;
   D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
-  const top = 56, free = H - top - (panel.classList.contains("hidden") ? 16 : 172), size = Math.max(120, Math.min(W * 1.0, free, 760)), k = size / 360;
+  const top = 56 + inset("top"), free = H - inset("bottom") - top - (panel.classList.contains("hidden") ? 16 : 172), size = Math.max(120, Math.min(W * 1.0, free, 760)), k = size / 360;
   cw = Math.max(2, Math.round(CELL[0] * k * D)); ch = Math.max(3, Math.round(CELL[1] * k * D));   // whole pixels keep the text sharp
   cols = Math.floor(size * D / cw); rows = Math.floor(size * D / ch); cx = W * D / 2; cy = (top + free / 2) * D; R = size * D / 2;
   x0 = Math.round(cx - cols * cw / 2); y0 = Math.round(cy - rows * ch / 2);
@@ -398,7 +405,7 @@ layout(); window.ready = true; requestAnimationFrame(loop);
 
 if (location.hash.includes("tgWebApp") || location.search.includes("tgWebApp")) {
   const s = document.createElement("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
-  s.onload = () => { tg = window.Telegram.WebApp; for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor("#000000"), () => tg.setBackgroundColor("#000000"), () => tg.disableVerticalSwipes()]) try { f(); } catch (e) {} };
+  s.onload = () => { tg = window.Telegram.WebApp; for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor("#000000"), () => tg.setBackgroundColor("#000000"), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {} };
   document.head.appendChild(s);
 }
 </script>

@@ -434,7 +434,7 @@ Promise.all([unpack(), ...['300 46px Manrope', '600 16px "JetBrains Mono"', '400
   window.ready = true;
   if (manual) seek(+location.hash.slice(3)); else requestAnimationFrame(tick);
 });
-// Inside Telegram: full height, black bars, full screen on phones. Not loaded in a normal browser.
+// Inside Telegram: full height, black bars, full screen. Not loaded in a normal browser.
 if (location.hash.includes("tgWebApp")) {
   const s = document.createElement("script");
   s.src = "https://telegram.org/js/telegram-web-app.js";
@@ -443,7 +443,7 @@ if (location.hash.includes("tgWebApp")) {
     app.ready(); app.expand();
     if (since("6.1")) { app.setHeaderColor(since("6.9") ? "#000000" : "bg_color"); app.setBackgroundColor("#000000"); }
     if (since("7.7")) app.disableVerticalSwipes();
-    if (since("8.0") && /android|ios/.test(app.platform)) app.requestFullscreen();
+    if (since("8.0")) app.requestFullscreen();
     window.tgReady = true;
   };
   document.head.appendChild(s);
