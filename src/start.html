@@ -11,10 +11,10 @@
 </style>
 <div id="hint" hidden><button type="button" aria-label="Нажми сюда"><canvas></canvas></button></div>
 <script>
-// Music for any figure: ?music=1, 2 or 3 (which song) in a browser, go-<name>-m1, -m2 or -m3 in Telegram; 0 turns it off where it is usual.
+// Music for any figure: ?music=1 or 2 (which song) in a browser, go-<name>-m1 or -m2 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
-const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^[1-3]$/.test(m) ? +m : 0) : /*MUSIC*/0; })();   // 0 none, 1..3 the song
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^[12]$/.test(m) ? +m : 0) : /*MUSIC*/0; })();   // 0 none, 1 or 2; 3 was taken away, its links stay silent
 if (MUSIC) document.getElementById('hint').hidden = false;
 // The button is made of letter cells like the bouquet: petal colours, a pale rim, soft volume.
 // The picture is painted once; the graphics card then draws every cell of it, so the glint and the burst cost nothing.
