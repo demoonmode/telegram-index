@@ -7,8 +7,8 @@ import bloom from "./bloom.mjs";
 let drafts = {}; try { drafts = (await import("./drafts.mjs")).default; } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }   // local only
 const shapes = { ...bright, ...quiet, ...drafts };
 const here = new URL(".", import.meta.url), engine = readFileSync(new URL("engine.html", here), "utf8");
-const own = ["heart", "fuck", "bouquet", "ribbon", "car", "wordheart", "peony", "flower"];   // pages with an engine of their own: src/<name>.html
-const start = name => readFileSync(new URL("start.html", here), "utf8").replace("/*MUSIC*/0", () => name === "bouquet" ? "1" : "0");   // the song is usual only in the bouquet
+const own = ["heart", "fuck", "bouquet", "ribbon", "car", "wordheart", "peony", "flower", "cry"];   // pages with an engine of their own: src/<name>.html
+const start = name => readFileSync(new URL("start.html", here), "utf8").replace("/*MUSIC*/0", () => ({ bouquet: "1", cry: "11" })[name] ?? "0");   // these two have a song of their own
 const PAGES = JSON.stringify([...own, ...Object.keys({ ...bright, ...quiet, ...bloom })]);
 for (const name of own) writeFileSync(new URL(`../${name}/index.html`, here), readFileSync(new URL(`${name}.html`, here), "utf8").replace("<!--START-->", () => start(name)).replace("/*PAGES*/", () => PAGES));
 for (const [name, s] of Object.entries(shapes)) {
