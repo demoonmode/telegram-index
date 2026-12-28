@@ -32,6 +32,7 @@
 | `rosedome` | роза под куполом «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rosedome |
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |
 | `globe` | снежный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-globe |
+| `car` | машина, собирается по частям; сразу целая: `?built`, в Telegram `go-car-b` | https://t.me/fundownbot/letter?startapp=go-car |
 
 Во всех, кроме `flower`, текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
