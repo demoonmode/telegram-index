@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>тебе письмо</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..18>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..19>][-s<speed, %>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c([a-z]+))?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
@@ -352,7 +352,7 @@ function draw(time, clock) {
   }
   heading(t);
 }
-const gate = startGate(LONG, LOOP, SPEED); if (BOOK && gate.song) gate.song.loop = true;
+const gate = window.gate = startGate(LONG, LOOP, SPEED); if (BOOK && gate.song) gate.song.loop = true;
 let clock = 0, last = 0, slow = 0, frames = 0;
 window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t, t); };
 function tick(now) {
