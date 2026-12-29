@@ -23,7 +23,7 @@
 | `wordheart` | сердце из слов «I love you»: два огонька рисуют контур; окна с кодом нет, надпись в центре | https://t.me/fundownbot/letter?startapp=go-wordheart |
 | `loveyou` | контур сердца из фраз «I LOVE YOU»; окна с кодом нет, надпись в центре по желанию | https://t.me/fundownbot/letter?startapp=go-loveyou |
 | `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
-| `mail` | письмо-сюрприз: конверт ждёт, открывается, на листе пишется твой текст (`&w=`, до 120 символов в боте) и подпись (`&n=`). Обычное: `?color=plain`, в Telegram `go-mail-cplain`; без метки любовное | https://t.me/fundownbot/letter?startapp=go-mail |
+| `mail` | письмо-сюрприз: конверт ждёт, открывается, на листе пишется твой текст (`&w=`, в боте обычно помещается больше 1000 символов, длинное письмо сжато по списку слов `mail/words1.txt`) и подпись (`&n=`). Обычное: `?color=plain`, в Telegram `go-mail-cplain`; без метки любовное | https://t.me/fundownbot/letter?startapp=go-mail |
 | `bottle` | бутылка шампанского: дрожит, вылетает пробка, бьёт пена | https://t.me/fundownbot/letter?startapp=go-bottle |
 | `bueno` | шоколадный батончик: обёртка скручивается, он ломается, внутри крем | https://t.me/fundownbot/letter?startapp=go-bueno |
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
@@ -59,3 +59,5 @@
 1. Описать фигуру в `src/shapes.mjs` (яркие) или `src/quiet.mjs` (приглушённые, `soft: 1`) и запустить `node src/build.mjs`, либо положить готовый `index.html` в свою папку.
 2. Добавить `app-picture.png` (640x360) и карточку в `src/gallery.mjs`, запустить `node src/gallery.mjs`.
 3. В @BotFather: `/newapp`, выбрать бота, указать `https://demoonmode.github.io/telegram-index/<папка>/` и короткое имя.
+
+`mail/words1.txt` (CC BY-SA 4.0) сделан из [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (Hermit Dave, OpenSubtitles 2018, CC BY-SA 4.0) и предложений [Tatoeba](https://tatoeba.org) (CC BY 2.0). Файл нельзя менять: по нему читаются уже отправленные письма.

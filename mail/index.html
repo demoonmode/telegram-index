@@ -77,7 +77,40 @@ function startGate(name, loop, speed) {
 }
 </script>
 <script>
+// Long letters: the text in the link is packed with a list of words (rANS, one large number). The bot does the same in Python: change both or none.
+function unpackLetter(line, file) {
+  const SIGNS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', CLASSES = '0123456789!"#$%&()*+,-./:;<=>?@[]^_`{|}~', ABC = 'abcdefghijklmnopqrstuvwxyzабвгдежзийклмнопрстуфхцчшщъыьэюяёєіїґ', END = ABC.length, SIZE = END + 1;
+  const lines = file.split('\n').filter(l => l[0] !== '#'), atoms = JSON.parse(lines[0]), n = atoms.length, which = SIGNS.indexOf(line[0]); if (which < 0 || which > 2) throw new Error('version');
+  const head = JSON.parse(lines[1 + which * 2]), words = head.mass.map(() => []), where = new Map([...ABC].map((c, i) => [c, i])), pairs = Array.from({length: SIZE}, () => new Array(SIZE).fill(0)), threes = new Map();
+  let before = ''; for (const m of lines[2 + which * 2].matchAll(/([A-Z])([^A-Z0-9!-@\[-`{-~]*)(.)/g)) {
+    before = before.slice(0, m[1].charCodeAt(0) - 65) + m[2]; words[CLASSES.indexOf(m[3])].push(before);
+    let a = END, b = END; for (let i = 0; i <= before.length; i++) { const k = i < before.length ? where.get(before[i]) : END, key = a * SIZE + b; pairs[b][k]++; let t = threes.get(key); if (!t) threes.set(key, t = new Array(SIZE).fill(0)); t[k]++; a = b; b = k; }
+  }
+  const first = atoms.indexOf('❤'), follow = head.next.map((row, i) => {
+    const l = atoms.map((_, k) => 1 + 2 * (first <= k && k < first + 62)).concat(1, 1); for (const x of row.split(' ')) if (x) { const [k, c] = x.split(':'); l[k] += 8 * c; }
+    l[18] += 24; l[19] += 30; l[20] += 30; if (i > first) { l[0] += 900; l[i - 1] += 300; l[20] += 200; } return l; });
+  const sum = l => l.reduce((a, b) => a + b, 0), caps = head.caps, mass = [...head.mass, 30000, 0], fresh = [], out = [];
+  const spell = (a, b) => { const two = pairs[b], three = threes.get(a * SIZE + b), s2 = sum(two) + 1, s3 = three ? sum(three) + 1 : 1;
+    return two.map((c, k) => 2 + (b < 26 && (k < 26 || k === END) ? 12 : 0) + Math.floor(300 * c / s2) + (three ? Math.floor(3000 * three[k] / s3) : 0)); };
+  let x = 0n; for (let i = line.length - 1; i > 0; i--) { const d = SIGNS.indexOf(line[i]); if (d < 0) throw new Error('sign'); x = x * 64n + BigInt(d); }
+  const choose = (w, more = 0) => {
+    if (typeof w === 'number') { const m = BigInt(w), k = Number(x % m); x /= m; return k; }
+    const m = BigInt(sum(w)); let r = Number(x % m), k = 0; x /= m; while (r >= w[k]) r -= w[k++]; x = x * BigInt(w[k]) + BigInt(r); w[k] += more; return k; };
+  for (let row = 20, start = 1, size = 0; size < 9000; size++) {
+    const k = choose(follow[row], 200);
+    if (k === n + 1) { out.push(String.fromCodePoint(choose(0x110000))); row = 1; continue; }
+    if (k < n) { if (atoms[k] === '\x03') return out.join(''); out.push(atoms[k]); row = k + 1; if ('.!?…\n\x02'.includes(atoms[k])) start = 1; continue; }
+    const kind = choose(caps[start], 25), c = choose(mass); let word = ''; row = start = 0;
+    if (c < mass.length - 2) word = words[c][choose(words[c].length)]; else if (c === mass.length - 1) word = fresh[choose(fresh.length)];
+    else { for (let a = END, b = END; word.length < 9000;) { const l = choose(spell(a, b)); if (l === END) break; word += ABC[l]; a = b; b = l; } fresh.push(word); mass[mass.length - 1] = 20000; }
+    out.push(kind === 1 ? word.slice(0, 1).toUpperCase() + word.slice(1) : kind === 2 ? [...word].map(l => choose([1, 3]) ? l.toUpperCase() : l).join('') : word);
+  }
+  throw new Error('no end');
+}
+</script>
+<script>
 'use strict';
+(async () => {
 // A letter that opens by itself. The envelope is written with small words, it waits while the heart on it beats,
 // then the seal breaks, the flap turns up, a sheet comes out and the text appears on it.
 
@@ -87,13 +120,22 @@ const QUERY = new URLSearchParams(location.search), START = GO ? GO[6] || '' : R
 const LOVE = (GO ? GO[5] : QUERY.get('color')) !== 'plain';
 // Speed: 1 is usual. ?speed=1.5 in a browser, go-mail-s150 in Telegram
 const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
+// A long letter is packed: its line starts with "_", it is read with the list of words that lies beside this page
+async function unpacked(line) {
+  const button = document.querySelector('#hint button'), usual = button.textContent; button.textContent = 'Открываю письмо…'; button.disabled = true; document.getElementById('typed').textContent = 'открываю письмо…';
+  try {
+    for (let i = 0; ; i++) try { const r = await fetch('../mail/words1.txt'); if (!r.ok) throw new Error(r.status); return unpackLetter(line, await r.text()).split('\x02'); }
+      catch (e) { if (i > 2) return ['', 'Не получилось открыть письмо. Проверь интернет и открой его ещё раз.', '']; await new Promise(f => setTimeout(f, 700)); }
+  } finally { button.textContent = usual; button.disabled = false; }
+}
+const PACKED = START[0] === '_' ? await unpacked(START.slice(1)) : null;
 // Own text: ?t=title&w=letter&n=signature in a browser. The envelope is made of the title: the letter stays a secret until it opens.
 function ownText() {
   try {
     let t = QUERY.get('t');
-    if (!t && START) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
-    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
-    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1], 160), clean(QUERY.get('n') ?? lines[2], 24)];
+    if (!t && START && !PACKED) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = PACKED || (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/[^\S\u2029]+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean((QUERY.get('w') ?? lines[1] ?? '').split('\n').map(l => clean(l, 1500)).filter(Boolean).join('\u2029'), 1500).replace(/ ?\u2029 ?/g, '\n'), clean(QUERY.get('n') ?? lines[2], 24)];
   } catch (e) { return ['', '', '']; }
 }
 const [OWN, OWNLETTER, NAME] = ownText(), TITLE = OWN || 'тебе письмо', LETTER = OWNLETTER || (LOVE ? 'ты лучшее, что со мной случилось' : 'Привет! Как у тебя дела?');
@@ -101,9 +143,12 @@ document.title = TITLE;
 const split = typeof Intl === 'object' && Intl.Segmenter ? s => Array.from(new Intl.Segmenter().segment(s), x => x.segment) : s => Array.from(s);   // an emoji of several signs stays whole
 
 /* ===================== TIME, seconds ===================== */
-const LONG = split(LETTER).length + split(NAME).length > 45;    // a long letter needs time to be read
+const COUNT = split(LETTER).length, BOOK = COUNT > 160, PAGE = BOOK || LETTER.includes('\n');   // BOOK: more than a note, PAGE: written like a page, from the left
+const LONG = COUNT + split(NAME).length > 45;    // a long letter needs time to be read
 const SEAL = 1.5, SHAKES = [[3.1, .6], [4.0, .8], [4.8, 1.3]], CRACK = 5.2, OPEN = [5.35, 6.3], RISE = [6.05, 7.15], OUT = [7.15, 8.05];
-const WRITE = [8.0, 8.0 + Math.max(.8, Math.min(3, split(LETTER + NAME).length * .032))], LOOP = LONG ? 21 : 14.5, BURST = LOOP - 2.2, FALL = 1.15;
+const WRITE = [8.0, 8.0 + Math.max(.8, Math.min(BOOK ? 5 : 3, split(LETTER + NAME).length * .032))],
+  LOOP = BOOK ? 15 * Math.ceil((13 + COUNT / 14) / 15) : LONG ? 21 : 14.5,           // whole rounds of a song: it plays again and again while the letter is read
+  BURST = LOOP - 2.2, FALL = 1.15;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 const span = ([a, b], t) => clamp((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k;
 const beatAt = t => t < SEAL + .4 ? 0 : Math.exp(-(((t - SEAL - .4) % .8 + .8) % .8) * 5.5);
@@ -123,16 +168,27 @@ function wrap(text, width, height, most) {                  // the largest lette
   }
   return best;
 }
+function page(text, width, height, most) {                  // the same for a page: paragraphs, the size is found by halving
+  const parts = text.split('\n').map(p => p.split(' ').flatMap(w => { const s = split(w), out = []; for (let i = 0; i < s.length; i += 20) out.push(s.slice(i, i + 20).join('')); return out; }));
+  const space = wide('a a') - wide('aa'), widths = parts.map(p => p.map(wide));
+  const lay = size => { const lines = []; let high = 0;
+    parts.forEach((p, n) => { if (n) high += .38; let l = '', w = 0; p.forEach((word, i) => { const more = widths[n][i]; if (l && (w + space + more) * size > width) { lines.push([l, high++]); l = word; w = more; } else { w += (l ? space : 0) + more; l += (l ? ' ' : '') + word; } }); lines.push([l, high++]); });
+    return {size, lines: lines.map(l => l[0]), at: lines.map(l => l[1]), high: high * size * GAP}; };
+  let low = .01, up = most; if (lay(up).high <= height) return lay(up);
+  for (let i = 0; i < 22; i++) { const m = (low + up) / 2; if (lay(m).high <= height && Math.max(...lay(m).lines.map(wide)) * m <= width * 1.004) low = m; else up = m; } return lay(low);
+}
+const TALL = matchMedia('(pointer: coarse)').matches ? Math.max(innerHeight, screen.height) : innerHeight;   // on a phone Telegram makes the page full screen a moment later
+const ROOM = clamp((TALL - inset('top') - inset('bottom') - 66) / (innerWidth * .435 || 1) / 2 - .12, 1.40, 2.15);      // a long letter takes the whole height of the screen
 const PAPER = 1.05, INSIDE = .838, FOLDED = .686;            // half of the width of the sheet, its scale and half of its height in the envelope
-const TEXT = wrap(LETTER, 1.74, NAME ? 1.95 : 2.2, LETTER.length < 17 ? .42 : .30), SIGN = NAME ? wrap(NAME, 1.5, .2, .17) : null;
-const textHigh = TEXT.lines.length * TEXT.size * GAP, signHigh = SIGN ? .12 + SIGN.size * GAP : 0, SHEET = clamp((textHigh + signHigh + .52) / 2, .82, 1.40);
+const TEXT = PAGE ? page(LETTER, 1.86, 2 * (BOOK ? ROOM : 1.40) - .34 - (NAME ? .34 : 0), .17) : wrap(LETTER, 1.74, NAME ? 1.95 : 2.2, LETTER.length < 17 ? .42 : .30), SIGN = NAME ? wrap(NAME, 1.5, .2, .17) : null;
+const textHigh = TEXT.high || TEXT.lines.length * TEXT.size * GAP, signHigh = SIGN ? .12 + SIGN.size * GAP : 0, SHEET = clamp((textHigh + signHigh + (PAGE ? .32 : .52)) / 2, .82, BOOK ? ROOM : 1.40);
 const LETTERS = [], CELLS = [];                             // every different letter is drawn once
 function line(text, size, y, x0) {
-  const signs = split(text); let before = '';
-  for (const c of signs) { const a = wide(before); before += c; if (c === ' ') continue; let n = CELLS.indexOf(c); if (n < 0) n = CELLS.push(c) - 1; LETTERS.push([x0 + (a + wide(before)) / 2 * size, y, n, size, LETTERS.length]); }
+  const signs = split(text); let before = '', b = 0;
+  for (const c of signs) { const a = b; before += c; b = wide(before); if (c === ' ') continue; let n = CELLS.indexOf(c); if (n < 0) n = CELLS.push(c) - 1; LETTERS.push([x0 + (a + b) / 2 * size, y, n, size, LETTERS.length]); }
 }
 { const top = (textHigh + signHigh) / 2;
-  TEXT.lines.forEach((l, i) => line(l, TEXT.size, top - (i + .5) * TEXT.size * GAP, -wide(l) * TEXT.size / 2));
+  TEXT.lines.forEach((l, i) => line(l, TEXT.size, top - ((TEXT.at ? TEXT.at[i] : i) + .5) * TEXT.size * GAP, PAGE ? -.93 : -wide(l) * TEXT.size / 2));
   if (SIGN) line(SIGN.lines[0], SIGN.size, top - textHigh - .12 - SIGN.size * GAP / 2, .87 - wide(SIGN.lines[0]) * SIGN.size); }
 
 /* ===================== SMALL LETTERS ===================== */
@@ -284,7 +340,7 @@ let W = 0, H = 0, D = 1, maxDpr = 3, S = 1, mid = [0, 0];
 function layout() {
   W = innerWidth; H = innerHeight; if (!W || !H) return;
   D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
-  const up = inset('top') + 52, down = inset('bottom') + 14, free = H - up - down; S = Math.min(W * .435, free / 3.45) * D; mid = [W / 2 * D, (down + free * .5) * D];
+  const up = inset('top') + 52, down = inset('bottom') + 14, free = H - up - down; S = Math.min(W * .435, free / Math.max(3.45, 2 * SHEET + .22)) * D; mid = [W / 2 * D, (down + free * .5) * D];
 }
 let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); if (window.still) draw(still, still); }, 80); });
 
@@ -323,7 +379,7 @@ function draw(time, clock) {
   const ey = mix(mix(.02, -.62, ease((t - 5.25) / 1.4)), -1.30, out) + Math.sin(clock * 1.7) * .014 + Math.abs(shake) * .5, es = 1 - .10 * out;
   const sy = mix(ey - .05 + 1.30 * rise, .04 + Math.sin(clock * 1.3) * .008, out), sc = mix(INSIDE, 1, out), tall = mix(FOLDED, SHEET, out), solid = ease((t - .5) / .8);
   const lit = t < CRACK ? wait * (.45 + .55 * beat) * .8 : 1 - .9 * ease((t - 7) / 1.2);
-  Object.assign(values, {T: t, clock, beat, turn, S, glow: lit * (1 - end), hush: ease(typed * 2), res: [canvas.width, canvas.height], mid, tilt: hand.tilt, tap: hand.tap, sheetAt: [sy, sc, 0], env: [0, ey, es, shake], tall, shown: solid});
+  Object.assign(values, {T: t, clock, beat, turn, S, glow: lit * (1 - end), hush: ease(typed * 2) * (BOOK ? 1.9 : 1), res: [canvas.width, canvas.height], mid, tilt: hand.tilt, tap: hand.tap, sheetAt: [sy, sc, 0], env: [0, ey, es, shake], tall, shown: solid});
   gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const dim = 1 - .62 * out, DARK = [.026, .014, .019], alive = 1 - end;
   shine(0, ey, 1.75, 1.45, [.55, .10, .19], solid * alive * (.20 + .26 * wait * (.5 + .5 * beat)) * (1 - .7 * out));
@@ -345,7 +401,7 @@ function draw(time, clock) {
   }
   heading(t);
 }
-const gate = startGate(LONG, LOOP, SPEED);
+const gate = startGate(LONG, LOOP, SPEED); if (BOOK && gate.song) gate.song.loop = true;
 let clock = 0, last = 0, slow = 0, frames = 0;
 window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t, t); };
 function tick(now) {
@@ -367,6 +423,7 @@ if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) 
   };
   document.head.appendChild(script);
 }
+})();
 </script>
 </body>
 </html>
