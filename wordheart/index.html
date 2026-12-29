@@ -8,7 +8,7 @@
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..11>][-s<speed, %>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
-if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","peony","flower","cry","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "wordheart") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>

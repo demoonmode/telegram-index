@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>тебе письмо</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..11>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "mail") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-tap-highlight-color:transparent}
+#old{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e6e0e3;font:300 17px system-ui,sans-serif}
+#old[hidden]{display:none}
+  #title { position: fixed; top: calc(20px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)); left: 16px; right: 16px; text-align: center; pointer-events: none;
+    font: 300 16px/1.3 Inter, "SF Pro Display", Roboto, system-ui, sans-serif;
+    letter-spacing: .03em; color: #e6e0e3; }
+  #caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 3px;
+    vertical-align: -.16em; background: #e6e0e3; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><div id="old" hidden>Обнови Telegram, чтобы это увидеть</div>
+<div id="title"><span id="typed"></span><i id="caret"></i></div>
+<style>
+#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility 0s .4s}
+#hint.off{opacity:0;visibility:hidden}
+#hint button{padding:17px 38px;border:1px solid #47474c;border-radius:14px;background:#2c2c30;color:#ececee;font:500 18px/1.2 Inter,"SF Pro Text",Roboto,system-ui,sans-serif;letter-spacing:.2px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,transform .15s}
+#hint button:hover{background:#35353a}
+#hint button:active{background:#3f3f45;transform:scale(.97)}
+#hint button:focus-visible{outline:2px solid #a0a0a8;outline-offset:4px}
+#hint[hidden]{display:none}
+</style>
+<div id="hint" hidden><button type="button">Нажми сюда</button></div>
+<script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
+// Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
+// A black screen with a button hides everything until it is pressed; then the figure and the song start together.
+// Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|1[01])$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..11; 3 was taken away, its links stay silent
+if (MUSIC) document.getElementById('hint').hidden = false;
+// wait() tells the page to stand still, follow(clock) keeps the song with its rounds
+function startGate(name, loop, speed) {
+  const hint = document.getElementById('hint');
+  if (!MUSIC) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`);
+  song.preload = 'auto';
+  let pressed = false, silent = false, warm = false, round = 0, now = 0;
+  const gate = {running: false, song,
+    wait() { if (gate.running) return false; const w = warm; warm = true; return w; },   // one frame is drawn in advance
+    follow(clock) {
+      now = clock % loop; const r = Math.floor(clock / loop);
+      if (loop / speed < 14.4) song.volume = Math.min(1, Math.max(0, (loop - now) / speed / 2.5));   // a fast round is shorter than the song
+      if (r !== round) { round = r; if (!silent) { song.currentTime = now / speed; song.play().catch(() => {}); } }   // every round starts with the song
+    }};
+  const run = () => { if (!gate.running) { gate.running = true; hint.classList.add('off'); } };
+  hint.querySelector('button').addEventListener('click', async () => {
+    if (pressed) return; pressed = true;
+    setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
+    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    run();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) song.pause(); else if (gate.running && !silent && !song.ended) song.play().catch(() => {});
+  });
+  return gate;
+}
+</script>
+<script>
+'use strict';
+// A letter that opens by itself. The envelope is written with small words, it waits while the heart on it beats,
+// then the seal breaks, the flap turns up, a sheet comes out and the text appears on it.
+
+/* ===================== TEXT ===================== */
+const QUERY = new URLSearchParams(location.search), START = GO ? GO[5] || '' : RAW.replace(/^clean-?/, '');
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-mail-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
+// Own text: ?t=title&w=letter&n=signature in a browser. The envelope is made of the title: the letter stays a secret until it opens.
+function ownText() {
+  try {
+    let t = QUERY.get('t');
+    if (!t && START) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1], 160), clean(QUERY.get('n') ?? lines[2], 24)];
+  } catch (e) { return ['', '', '']; }
+}
+const [OWN, OWNLETTER, NAME] = ownText(), TITLE = OWN || 'тебе письмо', LETTER = OWNLETTER || 'ты лучшее, что со мной случилось';
+document.title = TITLE;
+const split = typeof Intl === 'object' && Intl.Segmenter ? s => Array.from(new Intl.Segmenter().segment(s), x => x.segment) : s => Array.from(s);   // an emoji of several signs stays whole
+
+/* ===================== TIME, seconds ===================== */
+const LONG = split(LETTER).length + split(NAME).length > 45;    // a long letter needs time to be read
+const SEAL = 1.5, SHAKES = [[3.1, .6], [4.0, .8], [4.8, 1.3]], CRACK = 5.2, OPEN = [5.35, 6.3], RISE = [6.05, 7.15], OUT = [7.15, 8.05];
+const WRITE = [8.0, 8.0 + Math.max(.8, Math.min(3, split(LETTER + NAME).length * .032))], LOOP = LONG ? 21 : 14.5, BURST = LOOP - 2.2, FALL = 1.15;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const span = ([a, b], t) => clamp((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k;
+const beatAt = t => t < SEAL + .4 ? 0 : Math.exp(-(((t - SEAL - .4) % .8 + .8) % .8) * 5.5);
+
+/* ===================== WORDS OF THE BIG TEXT ===================== */
+const SERIF = 'Cambria, Constantia, "Palatino Linotype", Georgia, "Noto Serif", "Times New Roman", serif', FACE = px => `italic 500 ${px}px ${SERIF}`;
+const pad = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const [, ruler] = pad(8, 8); ruler.font = FACE(100);
+const wide = s => ruler.measureText(s).width / 100, GAP = 1.24;
+function wrap(text, width, height, most) {                  // the largest letters that fit into the box
+  let best = {size: 0};
+  const words = text.split(' ').flatMap(w => { const s = split(w), out = []; for (let i = 0; i < s.length; i += 16) out.push(s.slice(i, i + 16).join('')); return out; });
+  for (let n = 1; n <= Math.min(14, words.length); n++) {
+    const total = words.reduce((a, w) => a + wide(w + ' '), 0); let lines;
+    for (let limit = total / n; ; limit += total / 60) { lines = words.reduce((a, w) => { const l = a[a.length - 1]; if (l && wide(l + ' ' + w) <= limit + 1e-6) a[a.length - 1] = l + ' ' + w; else a.push(w); return a; }, []); if (lines.length <= n) break; }
+    const size = Math.min(most, width / Math.max(...lines.map(wide)), height / (lines.length * GAP)); if (size > best.size * 1.04) best = {size, lines};
+  }
+  return best;
+}
+const PAPER = 1.05, INSIDE = .838, FOLDED = .686;            // half of the width of the sheet, its scale and half of its height in the envelope
+const TEXT = wrap(LETTER, 1.74, NAME ? 1.95 : 2.2, LETTER.length < 17 ? .42 : .30), SIGN = NAME ? wrap(NAME, 1.5, .2, .17) : null;
+const textHigh = TEXT.lines.length * TEXT.size * GAP, signHigh = SIGN ? .12 + SIGN.size * GAP : 0, SHEET = clamp((textHigh + signHigh + .52) / 2, .82, 1.40);
+const LETTERS = [], CELLS = [];                             // every different letter is drawn once
+function line(text, size, y, x0) {
+  const signs = split(text); let before = '';
+  for (const c of signs) { const a = wide(before); before += c; if (c === ' ') continue; let n = CELLS.indexOf(c); if (n < 0) n = CELLS.push(c) - 1; LETTERS.push([x0 + (a + wide(before)) / 2 * size, y, n, size, LETTERS.length]); }
+}
+{ const top = (textHigh + signHigh) / 2;
+  TEXT.lines.forEach((l, i) => line(l, TEXT.size, top - (i + .5) * TEXT.size * GAP, -wide(l) * TEXT.size / 2));
+  if (SIGN) line(SIGN.lines[0], SIGN.size, top - textHigh - .12 - SIGN.size * GAP / 2, .87 - wide(SIGN.lines[0]) * SIGN.size); }
+
+/* ===================== SMALL LETTERS ===================== */
+let seedNow = 11; const rnd = () => { seedNow = (seedNow * 16807) % 2147483647; return seedNow / 2147483647; };
+const HEART = '\u0001', FLOW = split(TITLE.toLowerCase() + ' ' + HEART + ' '), GLYPHS = [HEART, ...new Set(FLOW.filter(c => c !== ' ' && c !== HEART))];
+const ADV = .0235, ROW = .0395, HIGH = .65, VEE = .70, FLAP = .80, TAIL = .72;   // the envelope is 2 x 1.3; VEE: how deep the opening is, FLAP: length of the flap, TAIL: where the seal sits on it
+const heartIn = (x, y) => x * x + (y * 1.14 + .05 - .85 * Math.abs(x)) ** 2 < 1;
+function rows(x0, x1, y0, y1, each, step = 1) {              // rows of words over a box; each() returns [bright, edge, warm] or nothing
+  const out = [], n = Math.floor((y1 - y0) / (ROW * step)), across = Math.floor((x1 - x0) / (ADV * step)); let at = 0;
+  for (let j = 0; j < n; j++) { at = Math.floor(rnd() * FLOW.length); let word = rnd();
+    for (let i = 0; i < across; i++) { const c = FLOW[at++ % FLOW.length]; if (c === ' ') { word = rnd(); continue; }
+      const x = (x0 + x1) / 2 + (i - (across - 1) / 2) * ADV * step, y = (y0 + y1) / 2 + (j - (n - 1) / 2) * ROW * step, v = each(x, y); if (v) out.push(x, y, GLYPHS.indexOf(c), step, rnd(), v[0], word, rnd(), v[1], v[2] + (c === HEART ? .45 : 0), 0, 0); } }
+  return out;
+}
+const near = (d, w) => Math.exp(-((d / w) ** 2)), shade = () => .82 + .36 * rnd();
+const PARTS = {
+  back: rows(-.98, .98, -HIGH, HIGH, (x, y) => y > HIGH - (1 - Math.abs(x)) * VEE - .06 ? [.20 * shade(), 0, .35] : null),
+  pocket: rows(-1, 1, -HIGH, HIGH, (x, y) => {               // two side flaps and the lower one, with bright folds
+    const a = Math.abs(x), top = HIGH - (1 - a) * VEE - y, low = y + HIGH - (1 - a) * .66; if (top < 0) return null;
+    const edge = Math.max(near(top, .035), near(Math.min(1 - a, y + HIGH), .03) * .9, near(low, .022) * .75); return [(low < 0 ? .36 + .12 * (y + HIGH) : .20 + .10 * a) * shade(), edge * .8, 0];
+  }),
+  front: rows(-1, 1, 0, FLAP, (x, d) => { const rim = (1 - Math.abs(x)) * FLAP - d; return rim < 0 ? null : [(.52 + .16 * d) * shade(), Math.max(near(rim, .045) * 1.5, near(d, .03) * .6), 0]; }),
+  inner: rows(-1, 1, 0, FLAP, (x, d) => { const rim = (1 - Math.abs(x)) * FLAP - d; return rim < 0 ? null : [.30 * shade(), near(rim, .035) * .7, .4]; }),
+  sheet: rows(-PAPER + .02, PAPER - .02, -SHEET + .02, SHEET - .02, (x, y) => { const rim = Math.min(PAPER - Math.abs(x), SHEET - Math.abs(y)); return [.165 * shade(), near(rim, .045), 0]; }),
+  seal: []
+};
+for (let y = -.245; y < .30; y += ROW * .56) for (let x = -12 * ADV * .76; x < .25; x += ADV * .76) if (heartIn(x / .21, y / .21)) PARTS.seal.push(x, y, 0, .80, rnd(), .62 + .5 * rnd() - x * .9 + y * .8, rnd(), rnd(), near(Math.hypot(x + .08, y - .09), .07), 1, 0, 0);
+const SPARKS = []; for (let i = 0; i < 70; i++) SPARKS.push((rnd() - .5) * 1.1, 0, 0, .7 + 1.3 * rnd() ** 2, rnd(), .6 + .4 * rnd(), rnd(), rnd(), 0, 1, 0, 0);
+PARTS.sparks = SPARKS;
+const KIND = {back: 0, pocket: 0, front: 1, inner: 2, sheet: 3, seal: 4, sparks: 5};
+
+/* ===================== DRAWING ===================== */
+const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2', {antialias: false, alpha: false, powerPreference: 'high-performance'});
+if (!gl) { document.getElementById('old').hidden = false; throw new Error('WebGL2 is not available'); }
+const f = x => x.toFixed(4);
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+uniform float T, clock, beat, turn, S, glow, hush; uniform vec2 res, mid, tilt; uniform vec3 tap, sheetAt; uniform vec4 env; uniform int kind;
+float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+vec3 world(vec2 p) {                                        // a point of a part -> the scene
+  if (kind == 3) return vec3(p * sheetAt.y + vec2(0., sheetAt.x), 0.);
+  vec3 q = vec3(p, 0.);
+  if (kind == 4) { q.xy *= 1. + .11 * beat; q.y = ${f(TAIL)} - q.y; }
+  if (kind == 1 || kind == 2 || kind == 4) q = vec3(q.x, ${f(HIGH)} - q.y * cos(turn), q.y * sin(turn));
+  if (kind == 5) q.y -= .05;
+  q.xy = mat2(cos(env.w), sin(env.w), -sin(env.w), cos(env.w)) * q.xy * env.z + env.xy; q.z *= env.z; return q;
+}
+vec4 place(vec3 q) {                                        // the scene -> the screen; a finger tilts it
+  q.xz = mat2(cos(tilt.x), -sin(tilt.x), sin(tilt.x), cos(tilt.x)) * q.xz; q.yz = mat2(cos(tilt.y), -sin(tilt.y), sin(tilt.y), cos(tilt.y)) * q.yz;
+  float w = 1. - q.z / 4.5; return vec4(((mid + q.xy * S / w) / res * 2. - 1.) * w, 0., w);
+}
+float left(float y) { return T - ${f(BURST)} - (1.6 - y) / 3.5 * ${f(FALL)}; }   // time since the falling front passed this height
+`;
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, HEAD + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return {p, u};
+}
+const CORNER = 'vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;';
+// The dark paper itself: it hides what is behind it
+const panel = program(`uniform vec4 box; out vec2 p; out float y; void main() { ${CORNER} p = box.xy + corner * box.zw; vec3 q = world(p); y = q.y; gl_Position = place(q); }`, `
+in vec2 p; in float y; out vec4 o; uniform float shape, tall, shown; uniform vec3 color;
+void main() {
+  float a = abs(p.x), d; vec3 c = color;
+  if (shape < .5) d = max(a - 1., abs(p.y) - ${f(HIGH)});
+  else if (shape < 1.5) d = max(max(a - 1., -p.y - ${f(HIGH)}), (p.y - ${f(HIGH)} + (1. - a) * ${f(VEE)}) * .82);
+  else if (shape < 2.5) { d = max((p.y - (1. - a) * ${f(FLAP)}) * .78, -p.y); }
+  else if (shape < 3.5) { d = max(a - ${f(PAPER)}, abs(p.y) - tall); c *= 1. + .25 * p.y; }
+  else { vec2 h = p / .222; float q = h.y * 1.14 + .05 - .85 * abs(h.x); d = (length(vec2(h.x, q)) - 1.) * .13; }
+  float w = fwidth(d) + .0008, m = smoothstep(w, -w, d) * shown * smoothstep(.12, .0, left(y));
+  c += vec3(1., .72, .74) * exp(-abs(d) * 110.) * (shape > 1.5 && shape < 2.5 ? .34 : .13) * step(shape, 3.5);                  // thin bright edges
+  if (shape > .5 && shape < 1.5) { float low = p.y + .65 - (1. - a) * .66; c += vec3(1., .72, .74) * exp(-abs(low) * 130.) * .10; c *= low < 0. ? 1.25 : .8; }
+  if (shape > 2.5 && shape < 3.5) c *= 1. + .16 * sign(sin(p.y / tall * 4.712)) * exp(-abs(mod(p.y / tall + 1. / 3., 2. / 3.) - 0.) * 9.);     // the folds
+ c += (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 200.;
+  o = vec4(max(c, 0.) * m, m);
+}`);
+const letters = program(`
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; uniform float dim, tall, burstY;
+out vec2 uv; out vec4 tint; flat out float glyph;
+void main() {
+  ${CORNER} vec2 p = a.xy; float size = a.w, order = b.x, bright = b.y, word = b.z, r = b.w, edge = c.x, show = 1., thin = 1., high = 1.; vec2 fly = vec2(0.);
+  float own = .5 + .5 * sin(clock * (.9 + word * 1.6) + word * 80.);                                                          // every word shines at its own time
+  vec3 white = vec3(1., .86, .89), red = vec3(1., .17, .33), col = mix(white, red, min(c.y, 1.)) * (bright * (.86 + .28 * own) + edge * .55);
+  if (kind == 0 || kind == 1) {                                                                                                // the envelope gathers from the dark
+    float e = clamp((T - .15 - (.5 + p.x * .28) * .55 - r * .35) / .75, 0., 1.); e = 1. - pow(1. - e, 3.); show = smoothstep(0., .6, e); fly = vec2((order - .5) * .9, (r - .5) * .7 - .25) * (1. - e);
+    float sweep = p.x + p.y * .5 - (mod(T, 3.4) * 1.5 - 1.8); col += white * exp(-sweep * sweep * 30.) * .20 * bright;
+    if (kind == 1) { col *= mix(1., .55, smoothstep(0., 1.4, turn)); col += vec3(1., .42, .46) * glow * exp(-((1. - abs(p.x)) * ${f(FLAP)} - p.y) * 14.) * .75; }
+    else col += vec3(1., .42, .46) * glow * exp(-max(${f(HIGH)} - (1. - abs(p.x)) * ${f(VEE)} - p.y, 0.) * 9.) * .5;
+  } else if (kind == 2) col += vec3(1., .40, .44) * glow * exp(-p.y * 3.) * .35;
+  else if (kind == 3) { show = step(abs(p.y), tall - .02); edge = max(edge, exp(-pow((tall - abs(p.y)) / .045, 2.))); col = white * (bright * (.8 + .4 * own) * (1. - .45 * hush) + edge * .42); }
+  else if (kind == 4) {
+    show = smoothstep(${f(SEAL)}, ${f(SEAL + .3)}, T + r * .15); col = mix(vec3(.85, .06, .20), vec3(1., .22, .36), clamp(bright, 0., 1.)) * (.55 + .5 * bright + .45 * beat) + vec3(1., .7, .75) * edge * .55; size *= 1. + .8 * (1. - show);
+    float k = T - ${f(CRACK)} - r * .06; if (k > 0.) { fly = (p * 3.4 + vec2((order - .5) * .55, .22 * r)) * (1. - exp(-k * 3.)) + vec2(0., -.55 * k * k); show *= smoothstep(1.05, .25, k + r * .3); size *= 1. + 1.1 * order; col += vec3(1., .6, .65) * exp(-k * 7.) * .9; }
+  } else {                                                                                                                     // small hearts fly out of the open envelope
+    float k = T - 5.75 - order * 1.5; show = k < 0. ? 0. : smoothstep(0., .2, k) * smoothstep(1.7, .7, k); fly = vec2(sin(k * 2. + r * 40.) * .07 + p.x * k * .35, k * (.55 + .5 * r) - .08 * k * k); col = mix(red, white, r * .6) * bright;
+  }
+  vec3 q = world(p); vec2 d = q.xy - tap.xy; float l = length(d), ring = exp(-pow((l - tap.z * 1.7) / .13, 2.)) * exp(-tap.z * 1.7); vec2 push = d / max(l, .001) * ring * .05 + fly;
+  col += vec3(1., .6, .66) * ring * .55; col *= dim;
+  float a_ = left(q.y) - word * .14 - r * .14;
+  if (a_ > -.35 && kind != 5) col += white * exp(-pow((a_ - .02) / .12, 2.)) * .5;                                             // falls apart: letters fly up as thin sparks
+  if (a_ > 0.) { push += vec2((r - .5) * .4 + sin(a_ * 6. + r * 40.) * .02 * a_, .12 + .55 * order) * (1. - exp(-a_ * 2.6)); thin = mix(1., .4, smoothstep(0., .2, a_)); high = 1. + .4 * order; col = mix(col, mix(red, white, step(.35, r)) * .95, smoothstep(0., .25, a_)); show *= smoothstep(.55 + .6 * r * r, .05, a_) * (order > .35 ? smoothstep(.22, .04, a_) : 1.); }
+  uv = corner * vec2(.5, -.5) + .5; glyph = a.z; tint = vec4(col, show);
+  vec2 half_ = vec2(${f(ADV / 2 * 1.06)} * thin, ${f(ROW / 2 * 1.10)} * high) * size * corner; if (kind == 1) half_.y = -half_.y;
+  q = world(p + half_); q.xy += push; gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : place(q);
+}`, `
+in vec2 uv; in vec4 tint; flat in float glyph; out vec4 o; uniform sampler2D atlas; uniform float glyphs;
+void main() { float a = min(texture(atlas, vec2((glyph + clamp(uv.x, .02, .98)) / glyphs, uv.y), -.7).a * tint.a * 1.2, 1.); o = vec4(tint.rgb * a, a * .6); }`);
+const EM = CELLS.length > 30 ? 72 : 96, CELL = EM * 2, CROSS = Math.min(12, CELLS.length), DOWN = Math.ceil(CELLS.length / CROSS);
+const big = program(`
+layout(location=0) in vec4 a; layout(location=1) in vec2 b; out vec2 uv; flat out vec2 cell; flat out float on; out float y; uniform float typed; uniform vec2 cells;
+void main() { ${CORNER} on = clamp((typed - b.x) / 2.6, 0., 1.); uv = corner * vec2(.5, -.5) + .5; cell = vec2(mod(a.z, cells.x), floor(a.z / cells.x));
+  vec3 q = world(a.xy + vec2(0., .02 * (1. - on)) + corner * a.w); float gone = max(left(q.y), 0.); y = q.y; q.y += gone * .12; gl_Position = on <= 0. ? vec4(2., 2., 2., 1.) : place(q); }`, `
+in vec2 uv; flat in vec2 cell; flat in float on; in float y; out vec4 o; uniform sampler2D sheet; uniform vec2 cells;
+void main() {
+  vec2 q = (cell + clamp(uv, .004, .996)) / cells * vec2(1., .5); vec4 sharp = texture(sheet, q, -.4); float soft = texture(sheet, q + vec2(0., .5)).a, k = smoothstep(.3, 1., on), keep = smoothstep(.0, 1., on) * smoothstep(.4, .0, left(y));
+  o = vec4((mix(vec3(soft * .8), sharp.rgb, k) * vec3(1., .955, .94) + vec3(1., .30, .42) * soft * (.20 + .6 * (1. - k))) * keep, mix(soft * .5, sharp.a, k) * keep);
+}`);
+const light = program(`out vec2 q; uniform vec4 box; void main() { ${CORNER} q = corner; gl_Position = place(vec3(box.xy + corner * box.zw, 0.)); }`, `
+in vec2 q; out vec4 o; uniform vec3 color; void main() { float r = 1. - min(length(q), 1.); o = vec4(color * r * r * (.4 + .6 * r) + (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 255. * step(.001, r), 0.); }`);
+
+function mesh(values, sizes) {
+  const v = gl.createVertexArray(), stride = sizes.reduce((a, b) => a + b) * 4; gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
+  sizes.reduce((at, n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, at); gl.vertexAttribDivisor(i, 1); return at + n * 4; }, 0); return {v, n: values.length * 4 / stride};
+}
+const MESH = {}; for (const k in PARTS) MESH[k] = mesh(PARTS[k], [4, 4, 4]);
+const caption = mesh(LETTERS.flatMap(([x, y, cell, size, n]) => [x, y, cell, size * CELL / EM / 2, n, 0]), [4, 2]), empty = gl.createVertexArray();
+function texture(unit, picture) {
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture); gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+}
+{ const w = 44, h = Math.round(w * ROW / ADV), [c, x] = pad(w * GLYPHS.length, h); x.fillStyle = '#fff'; x.textAlign = 'center';
+  GLYPHS.forEach((g, i) => { x.save(); x.beginPath(); x.rect(i * w, 0, w, h); x.clip(); x.translate((i + .5) * w, h * .74);
+    if (g === HEART) { x.translate(0, -h * .26); x.scale(w * .40, -w * .40); x.beginPath(); x.moveTo(0, -1); x.bezierCurveTo(-1.6, .1, -.95, 1.25, 0, .55); x.bezierCurveTo(.95, 1.25, 1.6, .1, 0, -1); x.fill(); }
+    else { x.font = `600 ${w * 1.5}px Consolas, Menlo, "DejaVu Sans Mono", "Roboto Mono", monospace`; x.scale(Math.min(1, w * .98 / (x.measureText(g).width || 1)), 1); x.fillText(g, 0, 0); } x.restore(); });
+  texture(0, c); }
+{ const [c, x] = pad(CROSS * CELL, DOWN * CELL * 2); x.font = FACE(EM); x.textAlign = 'center'; x.fillStyle = '#fff';   // sharp letters above, soft ones below: Safari has no blur filter
+  CELLS.forEach((g, i) => { const a = (i % CROSS + .5) * CELL, b = (Math.floor(i / CROSS) + .5) * CELL + EM * .3, low = b + DOWN * CELL; x.fillText(g, a, b);
+    x.save(); x.beginPath(); x.rect(a - CELL / 2, low - EM * .3 - CELL / 2, CELL, CELL); x.clip(); x.shadowColor = '#fff'; x.shadowBlur = EM * .24; x.shadowOffsetX = 9000; x.fillText(g, a - 9000, low); x.fillText(g, a - 9000, low); x.restore(); });
+  texture(1, c); }
+
+let W = 0, H = 0, D = 1, maxDpr = 3, S = 1, mid = [0, 0];
+function layout() {
+  W = innerWidth; H = innerHeight; if (!W || !H) return;
+  D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+  const up = inset('top') + 52, down = inset('bottom') + 14, free = H - up - down; S = Math.min(W * .435, free / 3.45) * D; mid = [W / 2 * D, (down + free * .5) * D];
+}
+let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); if (window.still) draw(still, still); }, 80); });
+
+/* ===================== FINGER ===================== */
+const hand = {down: false, x: 0, y: 0, moved: 0, tilt: [0, 0], goal: [0, 0], tap: [0, 0, 9]};
+canvas.addEventListener('pointerdown', e => { hand.down = true; hand.x = e.clientX; hand.y = e.clientY; hand.moved = 0; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+canvas.addEventListener('pointermove', e => {
+  if (!hand.down) return; const dx = e.clientX - hand.x, dy = e.clientY - hand.y; hand.x = e.clientX; hand.y = e.clientY; hand.moved += Math.hypot(dx, dy);
+  hand.goal = [clamp(hand.goal[0] + dx * .006, -.7, .7), clamp(hand.goal[1] + dy * .006, -.5, .5)];
+});
+const release = e => {
+  if (!hand.down) return; hand.down = false; hand.goal = [0, 0]; if (e.type !== 'pointerup' || hand.moved > 9) return;
+  hand.tap = [(e.clientX * D - mid[0]) / S, ((H - e.clientY) * D - mid[1]) / S, 0]; try { tg.HapticFeedback.impactOccurred('light'); } catch (err) {}
+};
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+
+/* ===================== FRAME ===================== */
+const values = {}, typedAt = document.getElementById('typed'), caret = document.getElementById('caret'), SIGNS = split(TITLE);
+let shown = -1; function heading(t) {                        // the title above is typed and taken away again
+  const n = Math.round(SIGNS.length * (t < BURST ? span([.5, 1.6], t) : 1 - span([BURST + .2, BURST + 1.1], t)));
+  if (n !== shown) { shown = n; typedAt.textContent = SIGNS.slice(0, n).join(''); } caret.style.opacity = t % 1 < .55 && t < CRACK ? 1 : 0;
+}
+function use(prog, more) {
+  gl.useProgram(prog.p);
+  for (const o of [values, more]) for (const n in o) { const at = prog.u[n], v = o[n]; if (at) Array.isArray(v) ? gl[`uniform${v.length}f`](at, ...v) : n === 'kind' ? gl.uniform1i(at, v) : gl.uniform1f(at, v); }
+  if (prog.u.atlas) gl.uniform1i(prog.u.atlas, 0); if (prog.u.sheet) gl.uniform1i(prog.u.sheet, 1);
+}
+const quad = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+const fill = (kind, shape, box, color, more = {}) => { use(panel, {kind, shape, box, color, ...more}); quad(); };
+const write = (name, dim = 1, more = {}) => { use(letters, {kind: KIND[name], dim, glyphs: GLYPHS.length, ...more}); gl.bindVertexArray(MESH[name].v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, MESH[name].n); };
+const shine = (x, y, w, h, color, power) => { if (power > .004) { use(light, {box: [x, y, w, h], color: color.map(c => c * power)}); quad(); } };
+function draw(time, clock) {
+  if (!canvas.width) return; const t = time % LOOP, turn = ease(span(OPEN, t)) * Math.PI * .955, rise = ease(span(RISE, t)), out = ease(span(OUT, t)), typed = span(WRITE, t), end = ease((t - BURST) / 1.2);
+  const wait = t < CRACK ? ease((t - 2.2) / (CRACK - 2.2)) : 1, beat = Math.min(1.4, beatAt(t) * (t < CRACK ? .8 + .5 * wait : 0) + Math.exp(-hand.tap[2] * 5) * .7);
+  let shake = 0; for (const [at, power] of SHAKES) if (t > at) shake += Math.sin((t - at) * 38) * Math.exp(-(t - at) * 5.5) * .045 * power;
+  const ey = mix(mix(.02, -.62, ease((t - 5.25) / 1.4)), -1.30, out) + Math.sin(clock * 1.7) * .014 + Math.abs(shake) * .5, es = 1 - .10 * out;
+  const sy = mix(ey - .05 + 1.30 * rise, .04 + Math.sin(clock * 1.3) * .008, out), sc = mix(INSIDE, 1, out), tall = mix(FOLDED, SHEET, out), solid = ease((t - .5) / .8);
+  const lit = t < CRACK ? wait * (.45 + .55 * beat) * .8 : 1 - .9 * ease((t - 7) / 1.2);
+  Object.assign(values, {T: t, clock, beat, turn, S, glow: lit * (1 - end), hush: ease(typed * 2), res: [canvas.width, canvas.height], mid, tilt: hand.tilt, tap: hand.tap, sheetAt: [sy, sc, 0], env: [0, ey, es, shake], tall, shown: solid});
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const dim = 1 - .62 * out, DARK = [.026, .014, .019], alive = 1 - end;
+  shine(0, ey, 1.75, 1.45, [.55, .10, .19], solid * alive * (.20 + .26 * wait * (.5 + .5 * beat)) * (1 - .7 * out));
+  if (turn > 0) { fill(0, 0, [0, 0, 1.02, .67], [.05, .012, .02].map(c => c * dim)); write('back', dim); }
+  if (turn > 1.5708) { fill(2, 2, [0, .41, 1.02, .43], [.040, .012, .020]); write('inner', dim); }
+  shine(0, ey + .12, .95, .75, [1, .42, .40], turn > 0 ? alive * ease((t - OPEN[0]) / .5) * (1 - ease((t - 6.7) / 1.2)) * .50 : 0);
+  const paper = () => { shine(0, sy, 1.75 * sc, (tall + .75) * sc, [.50, .13, .20], alive * out * .42); fill(3, 3, [0, 0, PAPER + .02, tall + .02], [.098, .068, .078]); write('sheet'); };
+  if (rise > 0 && out <= 0) paper();
+  fill(0, 1, [0, 0, 1.02, .67], DARK.map(c => c * dim)); write('pocket', dim);
+  if (turn <= 1.5708) { fill(1, 2, [0, .41, 1.02, .43], [.034, .018, .024]); write('front', dim); }
+  if (t > SEAL && t < CRACK) { shine(0, ey + HIGH - TAIL, .5 + .1 * beat, .5 + .1 * beat, [1, .10, .22], ease((t - SEAL) / .4) * (.30 + .40 * beat * (.5 + wait))); fill(4, 4, [0, .02, .27, .29], [.17, .010, .030], {shown: ease((t - SEAL) / .3)}); }
+  if (t > SEAL && t < CRACK + 1.3) write('seal');
+  shine(0, ey + HIGH - TAIL, .9, .9, [1, .55, .55], t > CRACK ? Math.exp(-(t - CRACK) * 6) * .9 : 0);
+  if (t > 5.7 && t < 9.2) write('sparks');
+  if (out > 0) paper();
+  if (typed > 0) {
+    const n = typed * (LETTERS.length + 2.6); use(big, {kind: 3, typed: n, cells: [CROSS, DOWN]}); gl.bindVertexArray(caption.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, caption.n);
+    if (typed < 1) { const at = LETTERS[Math.min(LETTERS.length - 1, Math.floor(n))]; shine(at[0] * sc, at[1] * sc + sy, .2, .2, [1, .55, .55], .55); }   // the light of the pen
+  }
+  heading(t);
+}
+const gate = startGate(LONG, LOOP, SPEED);
+let clock = 0, last = 0, slow = 0, frames = 0;
+window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t, t); };
+function tick(now) {
+  requestAnimationFrame(tick); const ms = now - last; last = now; if (window.still) return;
+  if (gate.wait()) return;
+  const dt = Math.min(ms / 1000, .1); if (gate.running) { clock += dt * SPEED; gate.follow(clock); } hand.tap[2] += dt;
+  for (const i of [0, 1]) hand.tilt[i] += (hand.goal[i] - hand.tilt[i]) * (1 - Math.exp(-dt * (hand.down ? 14 : 5)));
+  draw(clock, clock);
+  if (ms < 200 && clock > 1) { slow += ms; if (++frames === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = frames = 0; } }   // weak phone: fewer pixels
+}
+layout(); draw(0, 0); window.ready = true; requestAnimationFrame(t => { last = t; tick(t); });
+
+let tg = null;
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    tg = window.Telegram && window.Telegram.WebApp; if (!tg) return;
+    for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor('#000000'), () => tg.setBackgroundColor('#000000'), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {}
+  };
+  document.head.appendChild(script);
+}
+</script>
+</body>
+</html>
