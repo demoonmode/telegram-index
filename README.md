@@ -24,6 +24,7 @@
 | `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
 | `mail` | письмо-сюрприз: конверт ждёт, открывается, на листе пишется твой текст (`&w=`, до 120 символов в боте) и подпись (`&n=`). Обычное: `?color=plain`, в Telegram `go-mail-cplain`; без метки любовное | https://t.me/fundownbot/letter?startapp=go-mail |
 | `bottle` | бутылка шампанского: дрожит, вылетает пробка, бьёт пена | https://t.me/fundownbot/letter?startapp=go-bottle |
+| `bueno` | шоколадный батончик: обёртка скручивается, он ломается, внутри крем | https://t.me/fundownbot/letter?startapp=go-bueno |
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
 | `bouquet` | букет с песней, открывается кнопкой | https://t.me/fundownbot/letter?startapp=go-bouquet |
 | `fir` | ёлка с игрушками «с новым годом» | https://t.me/fundownbot/letter?startapp=go-fir |
