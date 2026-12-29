@@ -7,7 +7,7 @@
 <script>
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..11>][-s<speed, %>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
-var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c([a-z]+))?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
 if (GO && GO[1] !== "mail") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
@@ -33,7 +33,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 // then the seal breaks, the flap turns up, a sheet comes out and the text appears on it.
 
 /* ===================== TEXT ===================== */
-const QUERY = new URLSearchParams(location.search), START = GO ? GO[5] || '' : RAW.replace(/^clean-?/, '');
+const QUERY = new URLSearchParams(location.search), START = GO ? GO[6] || '' : RAW.replace(/^clean-?/, '');
+// Two looks: with hearts, or a plain one for any other letter. ?color=plain in a browser, go-mail-cplain in Telegram
+const LOVE = (GO ? GO[5] : QUERY.get('color')) !== 'plain';
 // Speed: 1 is usual. ?speed=1.5 in a browser, go-mail-s150 in Telegram
 const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
 // Own text: ?t=title&w=letter&n=signature in a browser. The envelope is made of the title: the letter stays a secret until it opens.
@@ -45,7 +47,7 @@ function ownText() {
     return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1], 160), clean(QUERY.get('n') ?? lines[2], 24)];
   } catch (e) { return ['', '', '']; }
 }
-const [OWN, OWNLETTER, NAME] = ownText(), TITLE = OWN || 'тебе письмо', LETTER = OWNLETTER || 'ты лучшее, что со мной случилось';
+const [OWN, OWNLETTER, NAME] = ownText(), TITLE = OWN || 'тебе письмо', LETTER = OWNLETTER || (LOVE ? 'ты лучшее, что со мной случилось' : 'Привет! Как у тебя дела?');
 document.title = TITLE;
 const split = typeof Intl === 'object' && Intl.Segmenter ? s => Array.from(new Intl.Segmenter().segment(s), x => x.segment) : s => Array.from(s);   // an emoji of several signs stays whole
 
@@ -86,9 +88,11 @@ function line(text, size, y, x0) {
 
 /* ===================== SMALL LETTERS ===================== */
 let seedNow = 11; const rnd = () => { seedNow = (seedNow * 16807) % 2147483647; return seedNow / 2147483647; };
-const HEART = '\u0001', FLOW = split(TITLE.toLowerCase() + ' ' + HEART + ' '), GLYPHS = [HEART, ...new Set(FLOW.filter(c => c !== ' ' && c !== HEART))];
+const HEART = '\u0001', DOT = '\u0002', FLOW = split(TITLE.toLowerCase() + ' ' + HEART + ' '), GLYPHS = [HEART, DOT, ...new Set(FLOW.filter(c => c !== ' ' && c !== HEART))];
 const ADV = .0235, ROW = .0395, HIGH = .65, VEE = .70, FLAP = .80, TAIL = .72;   // the envelope is 2 x 1.3; VEE: how deep the opening is, FLAP: length of the flap, TAIL: where the seal sits on it
-const heartIn = (x, y) => x * x + (y * 1.14 + .05 - .85 * Math.abs(x)) ** 2 < 1;
+const sealIn = LOVE ? (x, y) => x * x + (y * 1.14 + .05 - .85 * Math.abs(x)) ** 2 < 1       // a heart, or round wax with an uneven edge
+  : (x, y) => { const a = Math.atan2(y, x); return Math.hypot(x, y) < 1.03 + .035 * Math.sin(a * 5 + 1) + .02 * Math.sin(a * 9); };
+const stamp = (x, y) => { const l = Math.hypot(x, y); return LOVE ? 0 : Math.sqrt(Math.abs(x)) + Math.sqrt(Math.abs(y)) < .86 ? .75 : near(l - .80, .07) * .6 - (l < .74 ? .22 : 0); };   // a star pressed into the wax
 function rows(x0, x1, y0, y1, each, step = 1) {              // rows of words over a box; each() returns [bright, edge, warm] or nothing
   const out = [], n = Math.floor((y1 - y0) / (ROW * step)), across = Math.floor((x1 - x0) / (ADV * step)); let at = 0;
   for (let j = 0; j < n; j++) { at = Math.floor(rnd() * FLOW.length); let word = rnd();
@@ -108,7 +112,7 @@ const PARTS = {
   sheet: rows(-PAPER + .02, PAPER - .02, -SHEET + .02, SHEET - .02, (x, y) => { const rim = Math.min(PAPER - Math.abs(x), SHEET - Math.abs(y)); return [.165 * shade(), near(rim, .045), 0]; }),
   seal: []
 };
-for (let y = -.245; y < .30; y += ROW * .56) for (let x = -12 * ADV * .76; x < .25; x += ADV * .76) if (heartIn(x / .21, y / .21)) PARTS.seal.push(x, y, 0, .80, rnd(), .62 + .5 * rnd() - x * .9 + y * .8, rnd(), rnd(), near(Math.hypot(x + .08, y - .09), .07), 1, 0, 0);
+for (let y = -.245; y < .30; y += ROW * .56) for (let x = -12 * ADV * .76; x < .25; x += ADV * .76) if (sealIn(x / .21, y / .21)) PARTS.seal.push(x, y, LOVE ? 0 : 1, .80, rnd(), (LOVE ? .62 + .5 * rnd() - x * .9 + y * .8 : .34 + .16 * rnd() - x * .5 + y * .4) + stamp(x / .21, y / .21), rnd(), rnd(), near(Math.hypot(x + .08, y - .09), .07), 1, 0, 0);
 const SPARKS = []; for (let i = 0; i < 70; i++) SPARKS.push((rnd() - .5) * 1.1, 0, 0, .7 + 1.3 * rnd() ** 2, rnd(), .6 + .4 * rnd(), rnd(), rnd(), 0, 1, 0, 0);
 PARTS.sparks = SPARKS;
 const KIND = {back: 0, pocket: 0, front: 1, inner: 2, sheet: 3, seal: 4, sparks: 5};
@@ -121,6 +125,7 @@ const HEAD = `#version 300 es
 precision highp float; precision highp int;
 uniform float T, clock, beat, turn, S, glow, hush; uniform vec2 res, mid, tilt; uniform vec3 tap, sheetAt; uniform vec4 env; uniform int kind;
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+vec3 dye(vec3 c) { ${LOVE ? 'return c;' : 'float a = (c.g - .17 * c.r) / .69; return a * vec3(.96, .93, .87) + (c.r - a) * vec3(1., .60, .22);'} }   // the plain letter: rose becomes paper, red becomes amber
 vec3 world(vec2 p) {                                        // a point of a part -> the scene
   if (kind == 3) return vec3(p * sheetAt.y + vec2(0., sheetAt.x), 0.);
   vec3 q = vec3(p, 0.);
@@ -152,12 +157,12 @@ void main() {
   else if (shape < 1.5) d = max(max(a - 1., -p.y - ${f(HIGH)}), (p.y - ${f(HIGH)} + (1. - a) * ${f(VEE)}) * .82);
   else if (shape < 2.5) { d = max((p.y - (1. - a) * ${f(FLAP)}) * .78, -p.y); }
   else if (shape < 3.5) { d = max(a - ${f(PAPER)}, abs(p.y) - tall); c *= 1. + .25 * p.y; }
-  else { vec2 h = p / .222; float q = h.y * 1.14 + .05 - .85 * abs(h.x); d = (length(vec2(h.x, q)) - 1.) * .13; }
+  else { vec2 h = p / .222; ${LOVE ? 'float q = h.y * 1.14 + .05 - .85 * abs(h.x); d = (length(vec2(h.x, q)) - 1.) * .13;' : 'float q = atan(h.y, h.x); d = (length(h) - 1.03 - .035 * sin(q * 5. + 1.) - .02 * sin(q * 9.)) * .2;'} }
   float w = fwidth(d) + .0008, m = smoothstep(w, -w, d) * shown * smoothstep(.12, .0, left(y));
   c += vec3(1., .72, .74) * exp(-abs(d) * 110.) * (shape > 1.5 && shape < 2.5 ? .34 : .13) * step(shape, 3.5);                  // thin bright edges
   if (shape > .5 && shape < 1.5) { float low = p.y + .65 - (1. - a) * .66; c += vec3(1., .72, .74) * exp(-abs(low) * 130.) * .10; c *= low < 0. ? 1.25 : .8; }
   if (shape > 2.5 && shape < 3.5) c *= 1. + .16 * sign(sin(p.y / tall * 4.712)) * exp(-abs(mod(p.y / tall + 1. / 3., 2. / 3.) - 0.) * 9.);     // the folds
- c += (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 200.;
+ c = dye(c) + (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 200.;
   o = vec4(max(c, 0.) * m, m);
 }`);
 const letters = program(`
@@ -185,7 +190,7 @@ void main() {
   float a_ = left(q.y) - word * .14 - r * .14;
   if (a_ > -.35 && kind != 5) col += white * exp(-pow((a_ - .02) / .12, 2.)) * .5;                                             // falls apart: letters fly up as thin sparks
   if (a_ > 0.) { push += vec2((r - .5) * .4 + sin(a_ * 6. + r * 40.) * .02 * a_, .12 + .55 * order) * (1. - exp(-a_ * 2.6)); thin = mix(1., .4, smoothstep(0., .2, a_)); high = 1. + .4 * order; col = mix(col, mix(red, white, step(.35, r)) * .95, smoothstep(0., .25, a_)); show *= smoothstep(.55 + .6 * r * r, .05, a_) * (order > .35 ? smoothstep(.22, .04, a_) : 1.); }
-  uv = corner * vec2(.5, -.5) + .5; glyph = a.z; tint = vec4(col, show);
+  uv = corner * vec2(.5, -.5) + .5; glyph = a.z; tint = vec4(dye(col), show);
   vec2 half_ = vec2(${f(ADV / 2 * 1.06)} * thin, ${f(ROW / 2 * 1.10)} * high) * size * corner; if (kind == 1) half_.y = -half_.y;
   q = world(p + half_); q.xy += push; gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : place(q);
 }`, `
@@ -199,10 +204,10 @@ void main() { ${CORNER} on = clamp((typed - b.x) / 2.6, 0., 1.); uv = corner * v
 in vec2 uv; flat in vec2 cell; flat in float on; in float y; out vec4 o; uniform sampler2D sheet; uniform vec2 cells;
 void main() {
   vec2 q = (cell + clamp(uv, .004, .996)) / cells * vec2(1., .5); vec4 sharp = texture(sheet, q, -.4); float soft = texture(sheet, q + vec2(0., .5)).a, k = smoothstep(.3, 1., on), keep = smoothstep(.0, 1., on) * smoothstep(.4, .0, left(y));
-  o = vec4((mix(vec3(soft * .8), sharp.rgb, k) * vec3(1., .955, .94) + vec3(1., .30, .42) * soft * (.20 + .6 * (1. - k))) * keep, mix(soft * .5, sharp.a, k) * keep);
+  o = vec4((mix(vec3(soft * .8), sharp.rgb, k) * vec3(1., .955, .94) + dye(vec3(1., .30, .42)) * soft * (.20 + .6 * (1. - k))) * keep, mix(soft * .5, sharp.a, k) * keep);
 }`);
 const light = program(`out vec2 q; uniform vec4 box; void main() { ${CORNER} q = corner; gl_Position = place(vec3(box.xy + corner * box.zw, 0.)); }`, `
-in vec2 q; out vec4 o; uniform vec3 color; void main() { float r = 1. - min(length(q), 1.); o = vec4(color * r * r * (.4 + .6 * r) + (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 255. * step(.001, r), 0.); }`);
+in vec2 q; out vec4 o; uniform vec3 color; void main() { float r = 1. - min(length(q), 1.); o = vec4(dye(color) * r * r * (.4 + .6 * r) + (hash(dot(gl_FragCoord.xy, vec2(1.7, 91.3))) - .5) / 255. * step(.001, r), 0.); }`);
 
 function mesh(values, sizes) {
   const v = gl.createVertexArray(), stride = sizes.reduce((a, b) => a + b) * 4; gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
@@ -216,7 +221,9 @@ function texture(unit, picture) {
 }
 { const w = 44, h = Math.round(w * ROW / ADV), [c, x] = pad(w * GLYPHS.length, h); x.fillStyle = '#fff'; x.textAlign = 'center';
   GLYPHS.forEach((g, i) => { x.save(); x.beginPath(); x.rect(i * w, 0, w, h); x.clip(); x.translate((i + .5) * w, h * .74);
-    if (g === HEART) { x.translate(0, -h * .26); x.scale(w * .40, -w * .40); x.beginPath(); x.moveTo(0, -1); x.bezierCurveTo(-1.6, .1, -.95, 1.25, 0, .55); x.bezierCurveTo(.95, 1.25, 1.6, .1, 0, -1); x.fill(); }
+    if (g === DOT) { x.beginPath(); x.arc(0, -h * .24, w * .46, 0, 7); x.fill(); }
+    else if (g === HEART && !LOVE) { x.translate(0, -h * .24); x.scale(w * .5, w * .62); x.beginPath(); x.moveTo(0, -1); for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) x.quadraticCurveTo(0, 0, a, b); x.fill(); }
+    else if (g === HEART) { x.translate(0, -h * .26); x.scale(w * .40, -w * .40); x.beginPath(); x.moveTo(0, -1); x.bezierCurveTo(-1.6, .1, -.95, 1.25, 0, .55); x.bezierCurveTo(.95, 1.25, 1.6, .1, 0, -1); x.fill(); }
     else { x.font = `600 ${w * 1.5}px Consolas, Menlo, "DejaVu Sans Mono", "Roboto Mono", monospace`; x.scale(Math.min(1, w * .98 / (x.measureText(g).width || 1)), 1); x.fillText(g, 0, 0); } x.restore(); });
   texture(0, c); }
 { const [c, x] = pad(CROSS * CELL, DOWN * CELL * 2); x.font = FACE(EM); x.textAlign = 'center'; x.fillStyle = '#fff';   // sharp letters above, soft ones below: Safari has no blur filter
