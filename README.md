@@ -21,6 +21,7 @@
 | `pizza` | пицца, которую кусают | https://t.me/fundownbot/letter?startapp=go-pizza |
 | `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 | `wordheart` | сердце из слов «I love you»: два огонька рисуют контур; окна с кодом нет, надпись в центре | https://t.me/fundownbot/letter?startapp=go-wordheart |
+| `loveyou` | контур сердца из фраз «I LOVE YOU»; окна с кодом нет, надпись в центре по желанию | https://t.me/fundownbot/letter?startapp=go-loveyou |
 | `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
 | `mail` | письмо-сюрприз: конверт ждёт, открывается, на листе пишется твой текст (`&w=`, до 120 символов в боте) и подпись (`&n=`). Обычное: `?color=plain`, в Telegram `go-mail-cplain`; без метки любовное | https://t.me/fundownbot/letter?startapp=go-mail |
 | `bottle` | бутылка шампанского: дрожит, вылетает пробка, бьёт пена | https://t.me/fundownbot/letter?startapp=go-bottle |

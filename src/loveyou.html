@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>I LOVE YOU</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..11>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
+if (GO && GO[1] !== "loveyou") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<!--START-->
+<script>
+'use strict';
+// The outline of a heart made of one phrase. The phrases light up one after another, the heart beats,
+// then every phrase falls into letters, and the letters can gather into a name.
+
+/* ===================== TEXT ===================== */
+const QUERY = new URLSearchParams(location.search), START = GO ? GO[5] || '' : RAW.replace(/^clean-?/, '');
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-loveyou-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
+// Own text: ?t=title&w=word&n=name in a browser. The word is the phrase around the heart, the title is written in the middle,
+// the letters gather into the name at the end. A single line is both title and word.
+function ownText() {
+  try {
+    let t = QUERY.get('t');
+    if (!t && START) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1] ?? lines[0], 40), clean(QUERY.get('n') ?? lines[2], 24)];
+  } catch (e) { return ['', '', '']; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), WORD = OWNWORD || 'I LOVE YOU', TITLE = OWN;
+document.title = OWN || WORD;
+
+/* ===================== TIME, seconds ===================== */
+const DRAW = [.35, 5.6], WRITE = [5.9, 6.7], BURST_AT = 11.05, LOOP = NAME ? 21 : 14.5, NAME_AT = 12.0, NAME_BREAK = 17.8;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const beatAt = t => { const k = t - DRAW[1] - .15, p = k % .95; return k < 0 ? 0 : (Math.exp(-p * 7) + .55 * Math.exp(-Math.abs(p - .24) * 13)) * (1 - ease((t - BURST_AT) / .2)); };
+
+/* ===================== SHAPE, the heart is 32 units wide ===================== */
+const COUNT = 80, MIDDLE = -2.6, FONT = 'Arial, "Helvetica Neue", Roboto, "Noto Sans", sans-serif';
+const curve = a => [16 * Math.sin(a) ** 3, 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) - MIDDLE];
+const pad = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return [c, c.getContext('2d', {willReadFrequently: false})]; };
+const [, ruler] = pad(8, 8), wide = (s, weight = 500) => { ruler.font = `${weight} 100px ${FONT}`; return ruler.measureText(s).width / 100; };
+// A long phrase is cut between words and its parts take turns
+const PIECES = WORD.split(' ').reduce((a, w) => { const l = a[a.length - 1]; if (l !== undefined && Array.from(l + ' ' + w).length <= 14) a[a.length - 1] = l + ' ' + w; else a.push(w); return a; }, []);
+const LONGEST = Math.max(...PIECES.map(p => wide(p))), SIZE = clamp(5.6 / LONGEST, .42, 1.0), HALF = LONGEST * SIZE / 2;
+const PHRASES = Array.from({length: COUNT}, (_, i) => { const [x, y] = curve(i / COUNT * 2 * Math.PI); return {x, y, piece: i % PIECES.length, at: DRAW[0] + (DRAW[1] - DRAW[0]) * i / COUNT}; });
+let seedNow = 7; const rnd = () => { seedNow = (seedNow * 16807) % 2147483647; return seedNow / 2147483647; };
+const LETTERS = [], GLYPHS = [...new Set(Array.from(WORD.replace(/ /g, '')))];
+for (const p of PHRASES) {
+  const s = PIECES[p.piece], w = wide(s); let before = '';
+  for (const c of Array.from(s)) { const x0 = wide(before); before += c; if (c !== ' ') LETTERS.push({c: GLYPHS.indexOf(c), x: p.x + ((x0 + wide(before)) / 2 - w / 2) * SIZE, y: p.y, r: rnd(), q: rnd(), turn: (rnd() - .5) * 5}); }
+}
+function wrap(text, width, height, most, weight) {          // the largest letters that fit into the box
+  let best = {size: 0}; const words = text.split(' ');
+  for (let n = 1; n <= Math.min(4, words.length); n++) {
+    let lines; const total = wide(text, weight);
+    for (let limit = total / n; ; limit += total / 40) { lines = words.reduce((a, w) => { const l = a[a.length - 1]; if (l && wide(l + ' ' + w, weight) <= limit + 1e-6) a[a.length - 1] = l + ' ' + w; else a.push(w); return a; }, []); if (lines.length <= n) break; }
+    const size = Math.min(most, width / Math.max(...lines.map(l => wide(l, weight))), height / (lines.length * 1.15)); if (size > best.size * 1.05) best = {size, lines};
+  }
+  return best;
+}
+const CAPTION = TITLE ? wrap(TITLE, 19, 9, 4, 600) : null;
+const DOTS = []; let STEP = 0;
+if (NAME) {                                                  // the name as a grid of small letters
+  const box = wrap(NAME, 35, 17, 13, 700), across = 21, k = 4; STEP = box.size / across;
+  const w = Math.ceil(Math.max(...box.lines.map(l => wide(l, 700))) * across) + 4, h = Math.ceil(box.lines.length * 1.15 * across) + 4, [, c] = pad(w * k, h * k);
+  c.font = `700 ${across * k}px ${FONT}`; c.textAlign = 'center'; box.lines.forEach((l, i) => c.fillText(l, w * k / 2, ((i + .86) * 1.15 * across + 1) * k));
+  const d = c.getImageData(0, 0, w * k, h * k).data;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = 0; for (let n = 0; n < k * k; n++) a += d[((j * k + (n >> 2)) * w * k + i * k + (n & 3)) * 4 + 3]; if (a > 105 * k * k) DOTS.push({x: (i + .5 - w / 2) * STEP, y: (h / 2 - j - .5) * STEP}); }
+  DOTS.forEach((o, i) => { const l = LETTERS[Math.floor(rnd() * LETTERS.length)]; Object.assign(o, {l, c: LETTERS[i % LETTERS.length].c, r: rnd(), q: rnd(), first: false}); });
+}
+
+/* ===================== PICTURES OF THE TEXT ===================== */
+const canvas = document.getElementById('c'), g = canvas.getContext('2d', {alpha: false});
+let D = 1, W = 0, H = 0, S = 1, mid = [0, 0], maxDpr = 3, phrases = [], glow = [], small = [], caption = null;
+function ink(c, text, x, y, px, bright) {                   // pink letters with a red and a violet edge, like on an old screen
+  c.textAlign = 'center'; c.textBaseline = 'middle'; const e = Math.max(.6, Math.min(px * .055, S * .055));
+  if (bright) { c.shadowColor = '#ff7cc8'; c.shadowBlur = px * .9; c.fillStyle = '#ffe3f4'; c.fillText(text, x, y); c.fillText(text, x, y); c.shadowBlur = 0; return; }
+  c.shadowColor = 'rgba(255,60,160,.55)'; c.shadowBlur = px * .45; c.fillStyle = '#c0264f'; c.fillText(text, x - e, y); c.shadowBlur = 0;
+  c.fillStyle = '#7d4fd0'; c.fillText(text, x + e, y + e * .5); c.fillStyle = '#f56bbb'; c.fillText(text, x, y);
+}
+function picture(text, px, weight, bright) { const [c, x] = pad(wide(text, weight) * px + px * 2.4, px * 3); x.font = `${weight} ${px}px ${FONT}`; ink(x, text, c.width / 2, c.height / 2, px, bright); return c; }
+function layout() {
+  D = Math.min(devicePixelRatio || 1, maxDpr); W = innerWidth; H = innerHeight; canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+  const top = inset('top'), low = inset('bottom'), room = H - top - low; S = Math.min(W * .925 / (32 + 2 * HALF), room * .80 / 30) * D; mid = [canvas.width / 2, (top + room / 2) * D];
+  const px = SIZE * S; phrases = PIECES.map(p => picture(p, px, 500, false)); glow = PIECES.map(p => picture(p, px, 500, true)); small = GLYPHS.map(c => picture(c, px, 500, false));
+  if (CAPTION) { const q = CAPTION.size * S; const [c, x] = pad(Math.max(...CAPTION.lines.map(l => wide(l, 600))) * q + q * 2, (CAPTION.lines.length * 1.15 + 1.6) * q); x.font = `600 ${q}px ${FONT}`; CAPTION.lines.forEach((l, i) => ink(x, l, c.width / 2, ((i + .5) * 1.15 + .8) * q, q, false)); caption = c; }
+}
+addEventListener('resize', () => { layout(); if (window.still) draw(window.still, window.still); });
+
+/* ===================== HAND ===================== */
+const hand = {down: false, x: 0, y: 0, moved: 0, goal: [0, 0], tilt: [0, 0], tap: 9};
+canvas.addEventListener('pointerdown', e => { hand.down = true; hand.x = e.clientX; hand.y = e.clientY; hand.moved = 0; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+canvas.addEventListener('pointermove', e => {
+  if (!hand.down) return; const dx = e.clientX - hand.x, dy = e.clientY - hand.y; hand.x = e.clientX; hand.y = e.clientY; hand.moved += Math.hypot(dx, dy);
+  hand.goal = [clamp(hand.goal[0] + dx * .008, -1.1, 1.1), clamp(hand.goal[1] + dy * .008, -.8, .8)];
+});
+const release = e => { if (!hand.down) return; hand.down = false; hand.goal = [0, 0]; if (e.type !== 'pointerup' || hand.moved > 9) return; hand.tap = 0; try { tg.HapticFeedback.impactOccurred('light'); } catch (err) {} };
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+
+/* ===================== FRAME ===================== */
+let turn = [1, 0, 1, 0], zoom = 1; const at = [0, 0, 1];
+function place(x, y) {                                       // the heart turns in space, the words always look at us
+  const X = x * zoom, Y = y * zoom, z = X * turn[1], x2 = X * turn[0], y2 = Y * turn[2] - z * turn[3], z2 = Y * turn[3] + z * turn[2], k = 1 / (1 - z2 / 80); at[0] = mid[0] + x2 * k * S; at[1] = mid[1] - y2 * k * S; at[2] = k;
+}
+function stamp(pic, alpha, size = 1, angle = 0) {
+  if (alpha < .01) return; g.globalAlpha = Math.min(1, alpha); const w = pic.width * at[2] * size, h = pic.height * at[2] * size;
+  if (angle) { const c = Math.cos(angle), s = Math.sin(angle); g.setTransform(c, s, -s, c, at[0], at[1]); g.drawImage(pic, -w / 2, -h / 2, w, h); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(pic, at[0] - w / 2, at[1] - h / 2, w, h);
+}
+function draw(time, clock) {
+  if (!canvas.width) return; const t = time % LOOP, age = t - BURST_AT, calm = ease((t - DRAW[1]) / 1.2) * (1 - ease((age + .6) / .6));
+  const a = hand.tilt[0] + .30 * Math.sin((t - DRAW[1]) * 1.15) * calm, b = hand.tilt[1]; turn = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+  zoom = 1 + .035 * Math.min(1.3, beatAt(t) + Math.exp(-hand.tap * 6)) - .05 * ease((age + .35) / .35) * (age < 0 ? 1 : Math.exp(-age * 9));
+  g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height);
+  if (age < 0) for (let i = 0; i < COUNT; i++) {
+    const p = PHRASES[i], old = t - p.at; if (old < 0) break; place(p.x, p.y);
+    const pop = 1 + .55 * Math.exp(-old * 9), way = ((t - DRAW[1]) * .32 - i / COUNT) % 1, run = t > DRAW[1] ? Math.max(0, 1 - Math.min((way + 1) % 1, 1 - (way + 1) % 1) * 9) * .85 : 0;
+    stamp(phrases[p.piece], ease(old / .12), pop); stamp(glow[p.piece], Math.max(Math.exp(-old * 3.2), run * calm, beatAt(t) * .22), pop);
+  }
+  if (caption && t > WRITE[0]) { place(0, .6); stamp(caption, ease((t - WRITE[0]) / (WRITE[1] - WRITE[0])) * (1 - ease((age + .3) / .4))); }
+  if (age >= 0 && age < 3) for (const l of LETTERS) {        // letters fly away from the middle and go out
+    const d = Math.hypot(l.x, l.y) || 1, k = 1 - Math.exp(-age * (1.6 + 1.6 * l.r)), far = (3 + 13 * l.q) * k; place(l.x + l.x / d * far, l.y + l.y / d * far * .8 - 2.6 * age * age * (.4 + l.r));
+    stamp(small[l.c], (1 - ease((age - .35 - 1.3 * l.r) / .7)) * (NAME ? 1 - ease((age - .3) / .8) : 1), 1, l.turn * k);
+  }
+  if (NAME && t > BURST_AT + .15) for (const o of DOTS) {    // and gather into the name
+    const from = BURST_AT + .15 + .9 * o.r, e = ease((t - from) / 1.35), off = t - NAME_BREAK - (o.x + 17) * .035 - .25 * o.q; if (t < from) continue;
+    const arc = Math.sin(e * Math.PI) * (o.q - .5) * 9, x = o.l.x * 1.25 + (o.x - o.l.x * 1.25) * e, y = o.l.y * 1.15 + (o.y - o.l.y * 1.15) * e; let up = 0; if (off > 0) up = 1 - Math.exp(-off * 2.4);
+    place(x + arc + (o.r - .5) * 9 * up, y - arc * .6 + (2 + 9 * o.q) * up); const s = STEP / SIZE * 1.42, live = .88 + .12 * Math.sin(clock * 3 + o.r * 6.3);
+    stamp(small[o.c], ease((t - from) / .3) * live * (off > 0 ? 1 - ease((off - .2 - .5 * o.r) / .6) : 1), 1 + (s - 1) * e, (1 - e) * (o.r - .5) * 6 + up * (o.r - .5) * 3);
+  }
+  g.globalAlpha = 1;
+}
+const gate = startGate(NAME, LOOP, SPEED);
+let clock = 0, last = 0, slow = 0, frames = 0;
+window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t, t); };
+function tick(now) {
+  requestAnimationFrame(tick); const ms = now - last; last = now; if (window.still) return;
+  if (gate.wait()) return;
+  const dt = Math.min(ms / 1000, .1); if (gate.running) { clock += dt * SPEED; gate.follow(clock); } hand.tap += dt;
+  for (const i of [0, 1]) hand.tilt[i] += (hand.goal[i] - hand.tilt[i]) * (1 - Math.exp(-dt * (hand.down ? 14 : 5)));
+  draw(clock, clock);
+  if (ms < 200 && clock > 1) { slow += ms; if (++frames === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = frames = 0; } }   // weak phone: fewer pixels
+}
+layout(); draw(0, 0); window.ready = true; requestAnimationFrame(t => { last = t; tick(t); });
+
+let tg = null;
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    tg = window.Telegram && window.Telegram.WebApp; if (!tg) return;
+    for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor('#000000'), () => tg.setBackgroundColor('#000000'), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {}
+  };
+  document.head.appendChild(script);
+}
+</script>
+</body>
+</html>
