@@ -39,6 +39,7 @@
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |
 | `globe` | снежный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-globe |
 | `car` | машина, собирается по частям; сразу целая: `?built`, в Telegram `go-car-b` | https://t.me/fundownbot/letter?startapp=go-car |
+| `dota` | значок Доты: камень, на дропе в нём прорубаются вырезы, качает под свою песню | https://t.me/fundownbot/letter?startapp=go-dota |
 
 Во всех текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
@@ -48,7 +49,7 @@
 
 Скорость: `?speed=1.5` (от 0.5 до 3), в Telegram `go-bear-s150`. Порядок частей: `go-<папка>-clean-m1-s150-t<текст>`.
 
-Музыка: `?music=1`, `2` или от `4` до `15` (четырнадцать песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m15`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` и `cry` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
+Музыка: `?music=1`, `2` или от `4` до `16` (пятнадцать песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m16`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` и `cry` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
 
 Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 
