@@ -16,8 +16,8 @@ const start = name => readFileSync(new URL("start.html", here), "utf8").replace(
 const PAGES = JSON.stringify([...own, ...Object.keys({ ...bright, ...quiet, bottle, bueno, dota, moto, ...bloom })]);
 for (const name of own) mkdirSync(new URL(`../${name}/`, here), { recursive: true }), writeFileSync(new URL(`../${name}/index.html`, here), readFileSync(new URL(`${name}.html`, here), "utf8").replace("<!--START-->", () => start(name)).replace("/*PAGES*/", () => PAGES));
 for (const [name, s] of Object.entries(shapes)) {
-  const { title, word, wind, burst, sway, turn, soft, says } = s;
-  const parts = { "/*TITLE*/": title, "/*NAME*/": name, "<!--START-->": start(name), "/*PAGES*/": PAGES, "/*SHAPE*/": JSON.stringify({ title, word, wind, burst, sway, turn, soft, says }), "/*MAP*/": s.glsl.trim(), "/*CODE*/": s.code };
+  const { title, word, wind, burst, sway, turn, soft, says, heavy } = s;
+  const parts = { "/*TITLE*/": title, "/*NAME*/": name, "<!--START-->": start(name), "/*PAGES*/": PAGES, "/*SHAPE*/": JSON.stringify({ title, word, wind, burst, sway, turn, soft, says, heavy }), "/*MAP*/": s.glsl.trim(), "/*CODE*/": s.code };
   let page = engine;
   for (const [mark, text] of Object.entries(parts)) { if (!page.includes(mark)) throw new Error(mark); page = page.replaceAll(mark, () => text); }
   mkdirSync(new URL(`../${name}/`, here), { recursive: true }); writeFileSync(new URL(`../${name}/index.html`, here), page);
