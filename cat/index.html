@@ -9,7 +9,7 @@
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..19>][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
-if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "cat") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>
@@ -95,7 +95,7 @@ function startGate(name, loop, speed) {
 // ---------- settings ----------
 const SHAPE = {"title":"ты котик","word":"мяу","wind":[0.8,-0.35],"burst":0,"sway":0.5,"turn":1.1};             // title, word, wind, burst, sway, turn
 const BREAK = 10.6;                  // when the shape falls apart, seconds from the start of a cycle
-const CELL = [3.35, 5.06];           // letter size on a 360 px wide screen
+const CELL = SHAPE.cell || [3.35, 5.06];   // letter size on a 360 px wide screen
 
 // No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
 const START = GO ? (GO[2] ? "clean-" : "") + (GO[5] || "") : RAW;
@@ -129,7 +129,7 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 const FULL = HEAD + `out vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
 // The 3D shape: a ray for every quarter of a letter, about 30 000 rays a frame
 const SHAPE_FS = HEAD + `
-in vec2 uv; out vec4 o; uniform float T, grow; uniform vec2 turn; uniform vec2 span; uniform float soft;
+in vec2 uv; out vec4 o; uniform float T, grow; uniform vec2 turn; uniform vec2 span; uniform float soft; uniform sampler2D film;   // film: frames of a real thing, if the figure has them
 const float PI = 3.14159265;
 mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
@@ -213,8 +213,8 @@ void main() {
   gl_Position = vec4(p.x / res.x * 2. - 1., 1. - p.y / res.y * 2., 0., 1.); tint = pow(c.rgb, vec3(.85)) * boost * 1.12;
 }`;
 const LETTER_FS = HEAD + `
-in vec2 uv; in vec3 tint; in float dotty, alpha; flat in float glyph; uniform sampler2D atlas; uniform float glyphs; out vec4 o;
-void main() { float m = texture(atlas, vec2((glyph + clamp(uv.x, .003, .997)) / glyphs, uv.y)).a; float a = mix(m, smoothstep(1., .2, length(uv * 2. - 1.)), dotty) * alpha; o = vec4(tint * a, a); }`;
+in vec2 uv; in vec3 tint; in float dotty, alpha; flat in float glyph; uniform sampler2D atlas; uniform float glyphs, back; out vec4 o;
+void main() { float m = max(texture(atlas, vec2((glyph + clamp(uv.x, .003, .997)) / glyphs, uv.y)).a, back); float a = mix(m, smoothstep(1., .2, length(uv * 2. - 1.)), dotty) * alpha; o = vec4(tint * a, a); }`;
 // Soft light: a small blurred picture of the shape
 const BLUR_FS = HEAD + `
 in vec2 uv; uniform sampler2D tex; uniform vec2 px; out vec4 o;
@@ -386,7 +386,7 @@ function draw(time, dt) {
   const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
   gl.disable(gl.BLEND);
   if (grow > .02) {
-    use(P.shape, shape, { T: ft, grow, soft: +SHAPE.soft || 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
+    use(P.shape, shape, { T: ft, grow, soft: +SHAPE.soft || 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (SHAPE.calm ? 0 : (1 - g) * (1 - g) * 4) + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
   const cycle = Math.floor(time / LOOP), named = NAME && age > 0; if (named && tied !== cycle) { gather(); tied = cycle; }
@@ -395,7 +395,7 @@ function draw(time, dt) {
   use(P.glow, null, { area: [x0 / canvas.width, 1 - (y0 + rows * ch) / canvas.height, cols * cw / canvas.width, rows * ch / canvas.height], power: (SHAPE.soft ? .3 : .55) * Math.max(0, 1 - Math.max(0, age) * 1.4), T: time }, blur.tex);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, named: named ? 1 : 0, nameAge: t - NAME_BREAK, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length }, shape.tex);
+  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, named: named ? 1 : 0, nameAge: t - NAME_BREAK, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length, back: SHAPE.back || 0 }, shape.tex);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows * (named ? 2 : 1));
 }
 let timer, last = 0, slow = 0, count = 0;
@@ -407,7 +407,16 @@ function loop(now) {
   if (!window.still) draw(clock, dt); requestAnimationFrame(loop);
 }
 window.seek = t => { window.still = true; draw(t, 1); };       // a single moment, for tests
-layout(); window.ready = true; requestAnimationFrame(loop);
+function begin() { layout(); window.ready = true; requestAnimationFrame(loop); }
+if (SHAPE.film) {
+  const im = new Image(); im.onerror = begin; im.src = SHAPE.film;
+  im.onload = () => {
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.LINEAR);
+    for (const n of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, n, gl.CLAMP_TO_EDGE);
+    gl.useProgram(P.shape.p); gl.uniform1i(P.shape.u.film, 3); gl.activeTexture(gl.TEXTURE0); begin();
+  };
+} else begin();
 
 if (location.hash.includes("tgWebApp") || location.search.includes("tgWebApp")) {
   const s = document.createElement("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
