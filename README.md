@@ -22,6 +22,7 @@
 | `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 | `wordheart` | сердце из слов «I love you»: два огонька рисуют контур; окна с кодом нет, надпись в центре | https://t.me/fundownbot/letter?startapp=go-wordheart |
 | `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
+| `mail` | письмо-сюрприз: конверт ждёт, открывается, на листе пишется твой текст (`&w=`, до 120 символов в боте) и подпись (`&n=`). Обычное: `?color=plain`, в Telegram `go-mail-cplain`; без метки любовное | https://t.me/fundownbot/letter?startapp=go-mail |
 | `ribbon` | сердце из лент с дымом и искрами | https://t.me/fundownbot/letter?startapp=go-ribbon |
 | `bouquet` | букет с песней, открывается кнопкой | https://t.me/fundownbot/letter?startapp=go-bouquet |
 | `fir` | ёлка с игрушками «с новым годом» | https://t.me/fundownbot/letter?startapp=go-fir |
