@@ -108,6 +108,7 @@ void main() {
     c = base * (.24 + .92 * d) * (.88 + .24 * k);
     c = mix(c, mix(base, vec3(1., .96, .98), .62), smoothstep(.8, .95, d) * .8) * (.5 + .5 * smoothstep(.1, .6, v)) * clamp(ao, .3, 1.);
   }
+  if (soft > 1.5) c = base * clamp(ao, .72, 1.);      // drawn like a sticker: paint() has its own light
   o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 // Letters: each one takes its color from the shape and can fly away
@@ -287,7 +288,7 @@ function draw(time, dt) {
   const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
   gl.disable(gl.BLEND);
   if (grow > .02) {
-    use(P.shape, shape, { T: ft, grow, soft: SHAPE.soft ? 1 : 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
+    use(P.shape, shape, { T: ft, grow, soft: +SHAPE.soft || 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
   const cycle = Math.floor(time / LOOP), named = NAME && age > 0; if (named && tied !== cycle) { gather(); tied = cycle; }

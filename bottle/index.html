@@ -9,7 +9,7 @@
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..19>][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
-if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && !["heart","fuck","bouquet","ribbon","car","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","lily","lilystem","lilybunch","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "bottle") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>
@@ -188,6 +188,7 @@ void main() {
     c = base * (.24 + .92 * d) * (.88 + .24 * k);
     c = mix(c, mix(base, vec3(1., .96, .98), .62), smoothstep(.8, .95, d) * .8) * (.5 + .5 * smoothstep(.1, .6, v)) * clamp(ao, .3, 1.);
   }
+  if (soft > 1.5) c = base * clamp(ao, .72, 1.);      // drawn like a sticker: paint() has its own light
   o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 // Letters: each one takes its color from the shape and can fly away
@@ -397,7 +398,7 @@ function draw(time, dt) {
   const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
   gl.disable(gl.BLEND);
   if (grow > .02) {
-    use(P.shape, shape, { T: ft, grow, soft: SHAPE.soft ? 1 : 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
+    use(P.shape, shape, { T: ft, grow, soft: +SHAPE.soft || 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (1 - g) * (1 - g) * 4 + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
   const cycle = Math.floor(time / LOOP), named = NAME && age > 0; if (named && tied !== cycle) { gather(); tied = cycle; }
