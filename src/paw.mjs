@@ -1,6 +1,6 @@
 // A black cat's paw drawn in ink: the soft pad is squeezed, the toes spread and the claws come out
 import { page, code } from "./quiet.mjs";
-export default page("дай лапку", "лапка", { wind: [.4, .5], sway: .13, turn: .6, soft: 2, heavy: true, calm: true, cell: [2.05, 3.10] }, `
+export default page("дай лапку", "лапка", { wind: [.4, .5], sway: .13, turn: .6, soft: 2, heavy: true, calm: true, cell: [2.45, 3.70] }, `
 const float FIRST = 2.4, EVERY = 2.2;                              // the first squeeze and the time between them, seconds
 float S = -1., J; vec3 BASE[4], END[4], FWD[4]; float R_[4];
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
@@ -21,14 +21,19 @@ float palm(vec3 p) {
   vec3 q = p - vec3(-.025, -.140, .205); q.xy *= rot(.10); q.xy /= vec2(1. + .10 * J, 1. - .05 * J); float x = abs(q.x);
   float d = smin(ball(q - vec3(0., .070, 0.), vec3(.175, .140, .105)), ball(vec3(x, q.yz) - vec3(.165, -.055, -.010), vec3(.125, .125, .095)), .09); d = smin(d, ball(q - vec3(0., -.075, .020), vec3(.130, .115, .100)), .07);
   vec3 h = (p - vec3(.0, -.13, .520 - .110 * J)) / vec3(1., 1.1, 1.); return -smin(-d, length(h) - .110, .12); }                       // it is pressed in the middle
-float pads(vec3 p) { return min(palm(p), min(min(bean(p, 0), bean(p, 1)), min(bean(p, 2), bean(p, 3)))) + .014 * (vn(lay(p) * vec2(40., 12.)) - .40); }
+float pads(vec3 p) {
+  if (p.z < .02) return .10; float d = p.y < .26 ? palm(p) : 9.; if (p.y > .02) for (int i = 0; i < 4; i++) if (abs(p.x - END[i].x) < .26) d = min(d, bean(p, i));
+  return d > .06 ? min(d, .20) - .01 : d + .014 * (vn(lay(p) * vec2(40., 12.)) - .40); }
 vec2 map(vec3 p) {
   if (S < 0.) pose();
   p = place(p);
+  float far = min(length(p - vec3(.03, .38, .08)) - .68, stick(p, vec3(-.22, -1.30, -.10), vec3(0., -.12, 0.), .36, .52)); if (far > .12) return vec2(far * 1.05, 1.);      // empty space costs nothing
   float d = ball(p - vec3(-.02, -.10, -.02), vec3(.42, .38, .22)); d = smin(d, stick(p, vec3(-.05, -.30, -.03), vec3(-.22, -1.30, -.10), .300, .285), .16);
-  float t = 9., c = 9.; for (int i = 0; i < 4; i++) { t = smin(t, min(stick(p, BASE[i], END[i], .165, R_[i]), 9.), .030); c = min(c, claw(p, i)); }
+  float t = 9., c = 9.; for (int i = 0; i < 4; i++) t = smin(t, stick(p, BASE[i], END[i], .165, R_[i]), .030);
+  if (p.y > .30 && t < .32) for (int i = 0; i < 4; i++) if (length(p - END[i] - FWD[i] * .22) < .40) c = min(c, claw(p, i)); else c = min(c, .16); else if (p.y > .05) c = max(t - .10, .06);
   d = smin(d, t, .05);
-  if (d < .10) { vec2 g = lay(p); float spike = vn(g * vec2(30., 6.)); d += .026 * (vn(g * vec2(52., 9.)) - .5) - .045 * smoothstep(.62, .95, spike) * smoothstep(.12, -.02, p.z); }     // tufts on the outline
+  if (d > .22) return vec2(min(d - .12, c) / .90, 1.);                   // the pads are never further from the fur
+  if (d < .06) { vec2 g = lay(p); float spike = vn(g * vec2(30., 6.)); d += .026 * (vn(g * vec2(52., 9.)) - .5) - .045 * smoothstep(.62, .95, spike) * smoothstep(.12, -.02, p.z); }     // tufts on the outline
   vec2 r = near(vec2(d * .78, 1.), vec2(pads(p) * .8, 2.)); return near(r, vec2(c, 3.)) / vec2(.90, 1.); }
 vec3 paint(float m, vec3 w) {
   vec3 p = place(w), N = NORMAL, L = normalize(vec3(-.45, .65, .62)); float l = max(dot(N, L), 0.), v = max(N.z, 0.), side = 1. - v, fade = smoothstep(-1.00, -.60, p.y);
