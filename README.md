@@ -40,6 +40,7 @@
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |
 | `globe` | снежный шар «с новым годом» | https://t.me/fundownbot/letter?startapp=go-globe |
 | `car` | машина, собирается по частям; сразу целая: `?built`, в Telegram `go-car-b` | https://t.me/fundownbot/letter?startapp=go-car |
+| `sedan` | чёрный седан, собирается по частям и едет ночью; сразу целый: `?built`, в Telegram `go-sedan-b` | https://t.me/fundownbot/letter?startapp=go-sedan |
 | `dota` | значок Доты: камень, на дропе в нём прорубаются вырезы, качает под свою песню | https://t.me/fundownbot/letter?startapp=go-dota |
 | `moto` | чёрный спортивный мотоцикл: заводится, едет на заднем колесе, приземляется и мчит дальше | https://t.me/fundownbot/letter?startapp=go-moto |
 | `joy` | серый котик смеётся и крутит головой, вокруг поднимаются сердечки | https://t.me/fundownbot/letter?startapp=go-joy |

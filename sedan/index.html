@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>для тебя</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..42>][-s<speed, %>][-c<color>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c([a-z]+))?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","car","sedan","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","lily","lilystem","lilybunch","higan","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "car") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #title { position: fixed; top: calc(20px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)); left: 16px; right: 16px; text-align: center;
+    font: 300 16px/1.3 Inter, "SF Pro Display", Roboto, system-ui, sans-serif;
+    letter-spacing: .03em; color: #e6e0e3; }
+  #caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 3px;
+    vertical-align: -.16em; background: #e6e0e3; }
+
+  #panel { position: fixed; left: 10px; right: 10px; bottom: calc(6px + max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px)));
+    max-width: 560px; margin: 0 auto; height: 158px; border-radius: 13px; overflow: hidden;
+    background: #0d0e13; border: 1px solid #1c1a22;
+    font: 9.2px/14.5px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace;
+    transition: transform .45s cubic-bezier(.4,0,.2,1), opacity .35s; }
+  #panel.hidden { transform: translateY(115%); opacity: 0; pointer-events: none; }
+  #bar { height: 34px; display: flex; align-items: center; gap: 5px; padding-left: 12px; color: #6d6c75; }
+  #bar i { width: 8px; height: 8px; border-radius: 50%; }
+  #bar span { margin-left: 9px; }
+  #close { margin-left: auto; width: 44px; height: 34px; border: 0; background: none;
+    color: #85838c; font: 300 19px/1 system-ui, sans-serif; cursor: pointer; }
+  #view { position: relative; border-top: 1px solid #15161d; height: 123px; overflow: hidden; }
+  #code { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .ln { white-space: pre; height: 14.5px; color: #c3c4cb; }
+  .ln.on { background: #171925; }
+  .ln b { display: inline-block; width: 17px; margin-right: 9px; text-align: right;
+    font-weight: 400; color: #373a43; }
+  .ln.on b { color: #a9abb5; }
+  .k { color: #dc5a94; } .f { color: #64a8e6; } .n { color: #dd9a4e; } .s { color: #93c47d; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><span id="typed"></span><i id="caret"></i></div>
+<div id="panel">
+  <div id="bar">
+    <i style="background:#f0524f"></i><i style="background:#eda21f"></i><i style="background:#27b53c"></i>
+    <span>sedan.py — main()</span>
+    <button id="close" aria-label="Скрыть код">×</button>
+  </div>
+  <div id="view"><div id="code"></div></div>
+</div>
+
+<style>
+#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility 0s .4s}
+#hint.off{opacity:0;visibility:hidden}
+#hint button{padding:17px 38px;border:1px solid #47474c;border-radius:14px;background:#2c2c30;color:#ececee;font:500 18px/1.2 Inter,"SF Pro Text",Roboto,system-ui,sans-serif;letter-spacing:.2px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,transform .15s}
+#hint button:hover{background:#35353a}
+#hint button:active{background:#3f3f45;transform:scale(.97)}
+#hint button:focus-visible{outline:2px solid #a0a0a8;outline-offset:4px}
+#hint[hidden]{display:none}
+</style>
+<div id="hint" hidden><button type="button">Нажми сюда</button></div>
+<script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
+// Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
+// A black screen with a button hides everything until it is pressed; then the figure and the song start together.
+// Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|[12][0-9]|3[0-9]|4[0-2])$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..42; 3 was taken away, its links stay silent
+if (MUSIC) document.getElementById('hint').hidden = false;
+// wait() tells the page to stand still, follow(clock) keeps the song with its rounds
+function startGate(name, loop, speed) {
+  const hint = document.getElementById('hint');
+  if (!MUSIC) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`);
+  song.preload = 'auto';
+  let pressed = false, silent = false, warm = false, round = 0, now = 0;
+  const gate = {running: false, song,
+    wait() { if (gate.running) return false; const w = warm; warm = true; return w; },   // one frame is drawn in advance
+    follow(clock) {
+      now = clock % loop; const r = Math.floor(clock / loop);
+      if (loop / speed < 14.4) song.volume = Math.min(1, Math.max(0, (loop - now) / speed / 2.5));   // a fast round is shorter than the song
+      if (r !== round) { round = r; if (!silent) { song.currentTime = now / speed; song.play().catch(() => {}); } }   // every round starts with the song
+    }};
+  const run = () => { if (!gate.running) { gate.running = true; hint.classList.add('off'); } };
+  hint.querySelector('button').addEventListener('click', async () => {
+    if (pressed) return; pressed = true;
+    setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
+    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    run();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) song.pause(); else if (gate.running && !silent && !song.ended) song.play().catch(() => {});
+  });
+  return gate;
+}
+</script>
+<script>
+// A coupe built from separate parts. Metres: x forward, y up, z to the right; the ground is y = 0.
+// Every part has the moment it arrives, the place it comes from and a turn around its hinge.
+// Tone: 0 dark, 1 the usual color, 2 white. Hue: 0 body, 1 steel, 2 wheels, 3 red, 4 glass and light
+// Group: 0 body, 1 wheel (rolls), 2 road, 3 marks on the road (run backwards), 4 lamps
+const CAR = (() => {
+const { sin, cos, PI, abs, min, max, sqrt, pow, exp, sign, floor } = Math, TAU = PI * 2;
+const mix = (a, b, k) => a + (b - a) * k, sat = x => min(1, max(0, x)), step = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const V = { a: [], b: [], c: [], i: [] };                  // offset + normal, hinge, place + axis + looks
+let hue = 0, group = 0, dull = 0, part = null;
+const K = 0.465, UP = .68;                                    // metres -> units of the page, height of the middle
+const ink = t => hue || t < .2 ? t : t < 1.2 ? t * .40 : t * 1.12;
+function sheet(nu, nv, f, tone = 1) {
+  const n1 = nv + 1, P = [], base = V.c.length / 11, at = (i, j) => P[max(0, min(nu, i)) * n1 + max(0, min(nv, j))];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) P.push(f(i / nu, j / nv));
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    let n = [0, 0, 0];
+    for (const a of [i, i ? i - 1 : 1]) { const p = at(a + 1, j), q = at(a - 1, j), r = at(a, j + 1), s = at(a, j - 1), x = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], y = [r[0] - s[0], r[1] - s[1], r[2] - s[2]];
+      n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; const l = sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2); if (l > 1e-12) { n = n.map(v => v / l); break; } }
+    const p = at(i, j), { from, hinge, turn, time } = part;
+    V.a.push(from[0] * K, from[1] * K, from[2] * K, ...n, 0, 0, 0, 0, 0);
+    V.b.push(hinge[0] * K, (hinge[1] - UP) * K, hinge[2] * K, 0, 0, 0, 0, 0, 0, 0, 0);
+    V.c.push(p[0] * K, (p[1] - UP) * K, p[2] * K, turn[0] / 3.2, turn[1] / 3.2, turn[2] / 3.2, ink(max(0, typeof tone === "number" ? tone : tone(i / nu, j / nv))), 0, dull + 2 * hue, group, time / 8);
+    if (i < nu && j < nv) { const a = base + i * n1 + j, b = a + n1; V.i.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+}
+const paint = (h, f, d = 0) => { const was = [hue, dull]; hue = h; dull = d; f(); [hue, dull] = was; };
+const lamp = f => { const was = group; group = 4; f(); group = was; };
+const PACE = .5;                                             // smaller is faster
+const add = (at, from, f, turn = [0, 0, 0], hinge = [0, .6, 0]) => { part = { time: at && 1.35 + (at - 1.5) * PACE, from, turn, hinge }; f(); };
+const sides = f => { for (const s of [-1, 1]) f(s); };
+const tube = (f, r, tone, nu = 20, nv = 8) => { const R = typeof r === "function" ? r : () => r; sheet(nu, nv, (u, v) => {
+  const e = .002, p = f(u), q = f(min(1, u + e)), o = f(max(0, u - e)); let d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; const l = sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) || 1; d = d.map(x => x / l);
+  const h = abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; let a = [d[1] * h[2] - d[2] * h[1], d[2] * h[0] - d[0] * h[2], d[0] * h[1] - d[1] * h[0]]; const m = sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2); a = a.map(x => x / m);
+  const b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]], w = v * TAU, k = R(u); return [0, 1, 2].map(i => p[i] + k * (cos(w) * a[i] + sin(w) * b[i])); }, tone); };
+const line = (a, b) => u => [0, 1, 2].map(i => mix(a[i], b[i], u));
+// A box with soft edges: n is how square it is
+const box = (c, r, tone = 1, n = .22, k = 20) => sheet(k, k * 2, (u, v) => { const g = (x, e) => sign(x) * pow(abs(x), e), a = (u - .5) * PI, b = v * TAU; return [c[0] + r[0] * g(cos(a), n) * g(cos(b), n), c[1] + r[1] * g(sin(a), n), c[2] + r[2] * g(cos(a), n) * g(sin(b), n)]; }, tone);
+const curve = pts => x => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const p = k => pts[max(0, min(pts.length - 1, k))], [x0, y0] = p(i), [x1, y1] = p(i + 1), t = sat((x - x0) / (x1 - x0)), m0 = (y1 - p(i - 1)[1]) / (x1 - p(i - 1)[0]) * (x1 - x0), m1 = (p(i + 2)[1] - y0) / (p(i + 2)[0] - x0) * (x1 - x0); return y0 + t * (m0 + t * (3 * (y1 - y0) - 2 * m0 - m1 + t * (m0 + m1 - 2 * (y1 - y0)))); };
+
+// ---------- the outline ----------
+const FA = 1.42, RA = -1.38, AY = .315, ARCH = .365, HALF = .865, POW = 3.0, FB = 1.66, FL = .62, RB = -1.68, RL = .60;
+const belt = curve([[-2.28, .925], [-2.05, .965], [-1.5, .985], [-.6, .955], [.2, .935], [.95, .915], [1.62, .845], [2.05, .765], [2.28, .70]]);
+const bell = x => exp(-x * x * 2.2);
+const taper = x => { const k = x > FB ? (x - FB) / FL : x < RB ? (RB - x) / RL : 0; return pow(max(0, 1 - pow(min(1, k), POW)), 1 / POW); };
+const wide = (x, y) => (HALF + (.030 * bell((x - FA) / .48) + .036 * bell((x - RA) / .50)) * step(.98, .62, y)) * taper(x);
+const side = (x, y) => { const d = belt(x) - y; return wide(x, y) - .075 * pow(1 - min(1, max(0, d) / .17), 2.2) - max(0, .36 - y) * .16 - .012 * exp(-pow((y - .665) / .02, 2)); };
+const shoulder = x => side(x, belt(x));
+const arch = x => { let y = 0; for (const a of [FA, RA]) if (abs(x - a) < ARCH) y = AY + sqrt(ARCH * ARCH - (x - a) ** 2); return y; };
+const th = z => sign(z) * Math.asin(pow(min(1, abs(z) / HALF), POW / 2));
+// The nose and the tail follow the same outline; o moves the skin outwards
+const nose = (a, o = 0) => [FB + (FL + o) * pow(abs(cos(a)), 2 / POW), (HALF + o * .6) * sign(a) * pow(abs(sin(a)), 2 / POW)];
+const tail = (a, o = 0) => [RB - (RL + o) * pow(abs(cos(a)), 2 / POW), (HALF + o * .6) * sign(a) * pow(abs(sin(a)), 2 / POW)];
+const lean = y => y > .59 ? -(y - .59) * .42 : 0;
+const skin = (shape, y, a, o) => { const [x, z] = shape(a, o + lean(y)); return [x, y, z]; };
+const noseX = z => nose(th(z), lean(.75))[0], tailX = z => tail(th(z), lean(.94) * .6)[0];
+const seam = (u, v, lu, lv, base, w = .013) => { const d = min(u * lu, (1 - u) * lu, v * lv, (1 - v) * lv); return d < w ? .12 : base; };
+const panel = (x0, x1, low, tone = 1, nu = 80, nv = 30) => sides(s => sheet(nu, nv, (u, v) => { const x = mix(x0, x1, u), y = mix(low(x), belt(x), v); return [x, y, s * side(x, y)]; }, (u, v) => { const x = mix(x0, x1, u), y = mix(low(x), belt(x), v), t = seam(u, v, abs(x1 - x0), 1, tone); return t < .2 || !arch(x) ? t : y - arch(x) < .02 ? 1.45 : t; }));
+const deck = (x, z, up = .042) => { const s = shoulder(x); return belt(x) + up * (1 - pow(min(1, abs(z) / s), 2.4)); };
+
+// ---------- the cabin ----------
+const A = v => mix(.90, .10, v), C = v => mix(-1.74, -.96, v), gz = v => mix(.775, .585, pow(v, 1.15)), roofY = x => 1.385 - (x + .38) ** 2 * .085;
+const cabin = (u, v) => { const x = mix(A(v), C(v), u); return [x, mix(belt(x) - .01, roofY(x), v), gz(v)]; };
+const front = (q, v) => { const x = A(v), k = 1 - q * q; return [x + (.17 - .05 * v) * k, mix(belt(x) - .01, roofY(x), v) + .03 * k * mix(.6, 1, v), q * gz(v)]; };
+const back = (q, v) => { const x = C(v), k = 1 - q * q; return [x - (.13 - .06 * v) * k, mix(belt(x) - .01, roofY(x), v) + .03 * k, q * gz(v)]; };
+const cowl = z => .90 + .17 * (1 - (z / .775) ** 2) + .012, shelf = z => -1.74 - .13 * (1 - (z / .775) ** 2) - .012;
+const shine = (u, v) => .13 + 1.15 * pow(max(0, sin((u * 1.5 + v * .55) * PI * 1.25 + .3)), 14);    // reflections in dark glass
+const pane = (u0, u1, v0, v1, s) => { const f = (u, v, o) => { const p = cabin(mix(u0, u1, u), mix(v0, v1, v)); return [p[0], p[1], s * (p[2] + o)]; };
+  sheet(30, 16, (u, v) => f(u, v, .007), (u, v) => seam(u, v, (u1 - u0) * 2, .42 * (v1 - v0), shine(u, v), .022)); };
+
+// ---------- the parts, in the order of the assembly ----------
+const NO = [0, 0, 0];
+// A piece of road; the shader rolls it out and fades its ends
+const ROAD = 3.656, mark = (x, z, l, w, tone) => add(0, NO, () => sheet(4, 1, (u, v) => [x + (u - .5) * l, .006, z + (v - .5) * w], tone), NO, [x, 0, 0]);
+paint(4, () => {
+  group = 2; add(0, NO, () => sheet(120, 40, (u, v) => [mix(-ROAD, ROAD, u), 0, mix(-1.5, 1.5, v)], (u, v) => .34 + .08 * sin(u * 173) * sin(v * 61 + u * 40)));
+  add(0, NO, () => sheet(60, 2, (u, v) => [mix(-ROAD, ROAD, u), .006, 1.30 + (v - .5) * .09], 1.9));
+  group = 3; for (let i = 0; i < 4; i++) mark(-ROAD + (i + .5) * ROAD / 2, -1.28, .72, .17, 2.4);
+  for (let i = 0; i < 46; i++) { const r = k => { const q = sin(i * 12.9898 + k * 78.233) * 43758.5453; return q - floor(q); }; mark((r(1) * 2 - 1) * ROAD, (r(2) * 2 - 1) * 1.15, .10 + .22 * r(3), .05 + .05 * r(4), r(5) > .5 ? .78 : .16); }
+  group = 0;
+}, 1);
+add(0, NO, () => paint(1, () => {                          // the frame
+  sheet(60, 24, (u, v) => { const x = mix(-1.95, 1.62, u), z = (v * 2 - 1) * .66 * (abs(x - FA) < .42 || abs(x - RA) < .42 ? .66 : 1); return [x, .23 + .035 * pow(abs(sin(v * PI * 3)), 6), z]; }, (u, v) => .62 + .5 * pow(abs(sin(u * PI * 9)), 10));
+  sides(s => { tube(line([-2.0, .30, s * .46], [2.0, .33, s * .46]), .045, 1.05, 20, 8); tube(line([-.8, .24, s * .73], [.85, .24, s * .73]), .055, .95, 16, 8);
+    for (const a of [FA, RA]) { tube(line([a, .32, s * .46], [a - .03, .82, s * .56]), u => .05 + .012 * sin(u * 60), 1.3, 40, 10); paint(3, () => tube(line([a, .40, s * .48], [a - .02, .66, s * .54]), u => .055 + .02 * sin(u * TAU * 5), 1.2, 60, 10)); } });
+  sheet(12, 30, (u, v) => { const z = v * 2 - 1; return [.86 - .05 * u, mix(.25, .90, u), z * .70]; }, .7);
+  sheet(8, 30, (u, v) => { const z = v * 2 - 1; return [-1.28 - .1 * u, mix(.28, .92, u), z * .66]; }, .55);
+  box([2.0, .42, 0], [.03, .05, .60], 1.1); box([-1.98, .42, 0], [.03, .05, .60], 1.1);
+}, 0));
+add(1.5, [0, -1.6, 0], () => paint(1, () => {               // gearbox, shafts, exhaust pipe
+  tube(line([.95, .36, 0], [-1.2, .34, 0]), u => u < .22 ? mix(.17, .09, u / .22) : u > .9 ? .13 : .035, 1.2, 60, 14);
+  for (const a of [FA, RA]) tube(line([a, AY, -.66], [a, AY, .66]), .032, 1.2, 10, 8);
+  tube(u => [mix(.9, -1.98, u), .20 - .03 * sin(u * PI), -.24 - .20 * step(.55, .8, u)], u => u > .72 && u < .92 ? .095 : .034, 1.45, 60, 12);
+}));
+add(2.0, [1.2, 1.9, 0], () => {                            // the engine
+  paint(1, () => { box([1.38, .48, 0], [.26, .15, .17], 1.05); sides(s => box([1.38, .47, s * .30], [.22, .10, .11], 1.5)); for (const [y, z, r] of [[.42, 0, .085], [.60, .14, .055], [.60, -.15, .06]]) sheet(6, 24, (u, v) => [1.66 + .03 * (1 - u), y + r * u * sin(v * TAU), z + r * u * cos(v * TAU)], u => u > .75 ? 1.9 : .5); });
+  paint(4, () => sheet(10, 50, (u, v) => [1.18 + .30 * u, .725 + .03 * sin(u * PI), (v - .5) * .62], (u, v) => abs(sin(v * PI * 17)) > .6 ? 1.9 : .8));
+  paint(3, () => sides(s => tube(u => [1.32 + .22 * sin(u * PI), .56 + .15 * u, s * (.16 + .20 * sin(u * PI))], .034, 1.3, 24, 8)));
+  paint(1, () => sheet(20, 40, (u, v) => [1.90, mix(.36, .68, u), (v - .5) * .84], (u, v) => abs(sin(v * PI * 20)) > .55 ? 1.0 : .3));
+}, [0, 0, .7], [1.4, .5, 0]);
+add(2.45, [0, 2.0, 0], () => {                             // seats, the dashboard, the steering wheel
+  sides(s => { const z0 = s * .34; sheet(40, 20, (u, v) => { const q = v * 2 - 1, k = u < .42 ? u / .42 : (u - .42) / .58, w = u < .42 ? .235 : mix(.24, .15, pow(k, 1.6)); const x = u < .42 ? mix(.30, -.22, k) : -.22 - .24 * k, y = u < .42 ? .47 - .05 * sin(k * PI) : .47 + .66 * k; return [x + (u < .42 ? 0 : .10 * q * q), y + (u < .42 ? .09 * q * q : 0), z0 + q * w]; }, (u, v) => abs(v - .5) > .36 ? 1.5 : 1); });
+  paint(1, () => { sheet(16, 40, (u, v) => { const a = u * PI * .8, q = v * 2 - 1; return [.62 - .14 * sin(a) - .04 * q * q, .72 + .20 * u - .02 * q * q, q * .68]; }, (u, v) => u > .7 ? 1.4 : .7); sheet(10, 30, (u, v) => { const q = v * 2 - 1; return [-.78 - .22 * u, .46 + .46 * u, q * .58]; }, .8); });
+  paint(4, () => { tube(u => { const a = u * TAU; return [.40 + .06 * sin(a), .84 + .155 * sin(a), -.34 + .165 * cos(a)]; }, .016, 1.4, 36, 8); tube(line([.40, .84, -.49], [.40, .84, -.19]), .014, 1.4, 8, 6); });
+});
+
+[[FA, -1, 2.85], [FA, 1, 3.0], [RA, -1, 3.15], [RA, 1, 3.3]].forEach(([x, s, t]) => { group = 1; add(t, [0, 0, s * 2.4], () => {
+  const ring = (prof, tone, n = 60) => sheet(prof.length - 1, n, (u, v) => { const [r, z] = prof[Math.round(u * (prof.length - 1))], a = v * TAU; return [x + r * cos(a), AY + r * sin(a), s * (.765 + z)]; }, tone);
+  paint(4, () => ring([[.222, .092], [.25, .108], [.285, .108], [.305, .098], [.315, .075], [.317, 0], [.315, -.07], [.30, -.10], [.22, -.10]], (u, v) => u > .3 && u < .8 ? (sin(v * TAU * 40) > .3 ? .34 : .18) : .30), 1);
+  paint(1, () => { ring([[0, -.02], [.21, -.02]], .12); ring([[.05, .0], [.155, .0]], (u, v) => .75 + .3 * abs(sin(v * TAU * 9))); }); paint(3, () => { const a0 = .5; sheet(6, 10, (u, v) => { const a = a0 + v * 1.0, r = mix(.10, .165, u); return [x + r * cos(a), AY + r * sin(a), s * (.765 + .018)]; }, 1.2); });
+  paint(4, () => { ring([[.196, .03], [.206, .085], [.216, .100], [.226, .098], [.226, .085]], u => u > .4 ? 1.9 : .8);
+    for (let i = 0; i < 10; i++) { const a = i * TAU / 10 + (i % 2 ? -.13 : .13), c = cos(a), q = sin(a); sheet(10, 6, (u, v) => { const r = mix(.03, .212, u), w = (v * 2 - 1) * mix(.013, .021, pow(u, 1.5)), z = .068 + .024 * sin(u * PI * .55) - .016 * (v * 2 - 1) ** 2 * (1 + u); return [x + r * c - w * q, AY + r * q + w * c, s * (.765 + z)]; }, (u, v) => abs(v - .5) > .4 ? .7 : 1.35); }
+    ring([[0, .090], [.028, .088], [.046, .076], [.05, .06]], u => u < .4 ? 1.9 : 1.1, 24); });
+}, [0, 0, 3.1 * s], [x, AY, 0]); group = 0; });
+
+add(3.85, [0, 2.2, 0], () => {                             // the shell: quarters, roof, pillars
+  const low = x => max(x < RA - ARCH ? .59 : .20, arch(x)); panel(-2.12, -1.06, low, 1, 90, 32);
+  sides(s => { sheet(50, 6, (u, v) => { const x = mix(-2.15, -1.0, u), z = mix(.604, shoulder(x), v); return [x, deck(x, z), s * z]; }, (u, v) => v < .12 ? .12 : 1);
+    sheet(40, 3, (u, v) => { const x = mix(-1.74, .94, u); return [x, belt(x) - .006 * v, s * mix(.768, shoulder(x), v)]; }, 1);
+    sheet(50, 24, (u, v) => { const p = cabin(u, v); return [p[0], p[1], s * p[2]]; }, (u, v) => u > .05 && u < .80 && v > .05 && v < .94 ? .10 : v >= .94 ? 1.35 : 1); });
+  sheet(50, 34, (u, v) => { const q = v * 2 - 1, k = 1 - q * q, a = front(q, 1), b = back(q, 1), x = mix(a[0], b[0], u); return [x, roofY(x) + .038 * k, q * gz(1)]; }, (u, v) => u < .03 || u > .975 ? .14 : 1);
+  for (const a of [FA, RA]) sides(s => paint(4, () => sheet(24, 4, (u, v) => { const t = u * PI; return [a + ARCH * cos(t), AY + ARCH * sin(t), s * mix(.45, side(a + ARCH * cos(t) * .98, AY + ARCH * sin(t)) - .012, v)]; }, .10), 1));
+});
+add(4.35, [1.3, 1.5, 0], () => paint(4, () => {            // the windscreen with its banner
+  sheet(110, 44, (u, v) => front((u * 2 - 1) * .985, mix(.02, .985, v)), (u, v) => { return seam(u, v, 1.4, .8, shine(1 - u, v) * 1.05, .03); });
+  sides(s => tube(u => { const p = front(mix(s > 0 ? .08 : -.72, s > 0 ? .66 : -.12, u), .06 + .10 * u); return [p[0] + .012, p[1] + .012, p[2]]; }, .009, .05, 14, 5));
+}), [0, 0, -.6], [.5, 1.1, 0]);
+add(4.45, [-1.3, 1.5, 0], () => paint(4, () => sheet(60, 30, (u, v) => back((u * 2 - 1) * .97, mix(.03, .975, v)), (u, v) => seam(u, v, 1.4, .7, shine(u, v) * (abs(sin(v * PI * 9)) > .97 ? 1.3 : 1), .03))), [0, 0, .6], [-1.1, 1.1, 0]);
+sides(s => { 
+  add(4.7, [0, 0, s * 1.6], () => {                        // front wings
+    const x0 = .88, x1 = 2.12, f = (u, v) => { const x = mix(x0, x1, u), y = mix(max(x > FA + ARCH ? .59 : .20, arch(x)), belt(x), v); return [x, y, s * side(x, y)]; };
+    sheet(100, 30, f, (u, v) => { const x = mix(x0, x1, u), a = arch(x), y = f(u, v)[1], t = seam(u, v, x1 - x0, 1, 1); return t < .2 || !a ? t : y - a < .02 ? 1.45 : t; });
+    sheet(50, 6, (u, v) => { const x = mix(.88, 2.14, u), z = mix(.650, max(.67, shoulder(x)), v); return [x, deck(x, z), s * z]; }, (u, v) => v < .12 ? .12 : 1);
+  });
+  for (const [t, x0, x1, u0, u1, h, m] of [[4.95, -.31, .87, .065, .455, -.17, 1.15], [5.1, -1.12, -.33, .480, .790, -.93, .95]]) add(t, [.1, 0, s * 1.3], () => {
+    sheet(80, 40, (u, v) => { const x = mix(x0, x1, u), y = mix(max(.215, arch(x)), belt(x), v); return [x, y, s * (side(x, y) + .002 - .010 * exp(-(((y - .34) / .035) ** 2)))]; }, (u, v) => { const x = mix(x0, x1, u), a = arch(x), y = mix(max(.215, a), belt(x), v), t = seam(u, v, x1 - x0, .72, 1); return t < .2 ? t : a && y - a < .02 ? 1.45 : abs(y - .800 - .012 * x) < .012 ? 1.6 : abs(y - .345) < .012 ? 1.3 : 1; });
+    paint(4, () => pane(u0, u1, .07, .925, s));
+    paint(4, () => { const q = u => { const p = cabin(mix(u0, u1, u), .035); return [p[0], p[1], s * (p[2] + .012)]; }; tube(q, .0085, 1.9, 24, 6); tube(u => { const p = cabin(mix(u0, u1, u), .955); return [p[0], p[1], s * (p[2] + .010)]; }, .0065, 1.5, 24, 6); });
+    box([h, .765, s * (side(h, .765) + .012)], [.085, .017, .013], 1.7, .5, 10);
+  }, [0, -s * m, 0], [x1, .5, s * .84]); });
+add(5.25, [-1.0, 1.5, 0], () => {                           // the boot lid
+  sheet(40, 40, (u, v) => { const z = (v * 2 - 1) * .61, x = mix(shelf(z), tailX(z), u); return [x, deck(x, z), z]; }, (u, v) => seam(u, v, .55, 1.22, 1));
+  sheet(20, 50, (u, v) => { const z = (v * 2 - 1) * .61, y = mix(.60, .945, u); return skin(tail, y, th(z), .004); }, (u, v) => { const z = (v * 2 - 1) * .61, y = mix(.60, .945, u); return (z * z + (y - .76) ** 2) < .00035 ? .1 : seam(u, v, .35, 1.22, abs(y - .84) < .01 ? .55 : 1); });
+}, [0, 0, -.9], [-1.45, .96, 0]);
+add(5.45, [.5, 1.3, 0], () => {                             // the bonnet: comes down open and shuts
+  sheet(60, 60, (u, v) => { const z = (v * 2 - 1) * .655, x = mix(cowl(z), noseX(z), u); return [x, deck(x, z) + .016 * step(.05, -.05, abs(z) - mix(.52, .24, u)) * step(1.02, .75, u), z]; }, (u, v) => { const z = abs(v * 2 - 1) * .655; return seam(u, v, 1.15, 1.31, abs(z - mix(.52, .24, u)) < .013 ? 1.5 : z < mix(.52, .24, u) ? 1.12 : .92); });
+}, [0, 0, 1.0], [.95, .93, 0]);
+const patch = (shape, z0, z1, y0, y1, o, tone, nu = 24, nv = 10) => sheet(nu, nv, (u, v) => skin(shape, mix(y0, y1, v), mix(th(z0), th(z1), u), o), tone);
+const onNose = (z, y, o) => skin(nose, y, th(z), o);
+const flat = (z0, z1, lo, hi, o, tone, nu = 30, nv = 10) => sheet(nu, nv, (u, v) => { const z = mix(z0, z1, u), a = abs(z); return onNose(z, mix(lo(a), hi(a), v), o); }, tone);
+const thread = (f, o, w, tone, n = 40) => tube(u => { const [z, y] = f(u); return onNose(z, y, o); }, w, tone, n, 6);
+const sat1 = (a, p, q) => sat((a - p) / (q - p)), mouth = y => mix(.52, .40, sat1(y, .175, .315));
+add(5.75, [1.8, 0, 0], () => {                              // the front bumper
+  const end = 1.476, prof = curve([[.10, .035], [.135, .055], [.165, .030], [.24, .025], [.42, .040], [.52, .048], [.565, .034], [.60, -.012]]);
+  sheet(150, 44, (u, v) => { const y = mix(.115, .597, v), a = mix(-end, end, u); const [x, z] = nose(a, prof(y)); return [x, y, z]; }, (u, v) => { const y = mix(.115, .597, v); return y < .150 ? 1.35 : abs(y - .545) < .009 ? 1.4 : v > .97 ? .15 : 1; });
+  paint(4, () => sheet(40, 12, (u, v) => { const y = mix(.175, .315, v); return onNose(mix(-1, 1, u) * mouth(y), y, .046); }, (u, v) => abs(sin(v * PI * 4)) > .93 ? .55 : .05));
+  paint(4, () => sheet(10, 60, (u, v) => onNose((v * 2 - 1) * .235, mix(.385, .475, u), .062), (u, v) => min(u, 1 - u) < .08 || min(v, 1 - v) < .025 ? .3 : 2.6));
+  thread(u => [mix(-.415, .415, u), .322], .050, .007, 1.3);
+  sides(s => { paint(4, () => flat(s * .575, s * .800, a => .190, a => mix(.235, .390, sat1(a, .575, .76)), .050, .05, 24, 12)); thread(u => [s * mix(.545, .775, u), mix(.215, .405, pow(u, .85))], .054, .009, 1.5, 26);
+    lamp(() => paint(2, () => thread(u => [s * mix(.655, .790, u), mix(.262, .272, u)], .062, .0095, 1.7, 16))); });
+});
+add(5.85, [-1.8, 0, 0], () => {                             // the rear bumper
+  const end = 1.476, prof = curve([[.19, -.02], [.24, .02], [.40, .035], [.55, .045], [.585, .03], [.605, -.01]]);
+  sheet(130, 30, (u, v) => { const y = mix(.19, .60, v), a = mix(-end, end, u), z = tail(a)[1], hole = step(.24, .21, abs(z)) * step(.27, .29, y) * step(.47, .45, y); const [x, w] = tail(a, prof(y) - .035 * hole); return [x, y, w]; }, (u, v) => { const y = mix(.19, .60, v); return v > .965 ? .14 : abs(y - .52) < .008 ? .55 : 1; });
+});
+sides(s => add(5.95, [0, -.5, s * 1.4], () => sheet(60, 10, (u, v) => { const x = mix(-1.0, 1.04, u), y = mix(.150, .235, v), out = .03 * sin(v * PI) + .02 * step(.2, 0, u) + .02 * step(.85, 1, u); return [x, y, s * (side(x, .30) + .012 + out - .03 * v)]; }, (u, v) => v > .86 ? .2 : 1)));
+add(6.1, [1.3, .3, 0], () => {                              // the face with the two halves of the grille
+  sheet(90, 12, (u, v) => skin(nose, mix(.585, .762, v), mix(-1.2, 1.2, u), -.004), (u, v) => v > .93 ? .15 : 1);
+  const rx = .292, ry = .078, cy = .668, edge = a => { const c = cos(a), d = sin(a), e = pow(pow(abs(c), 5) + pow(abs(d), 5), -1 / 5); return [rx * c * e * (1 + .06 * d * e), cy + ry * d * e]; };      // one wide dark opening of our own
+  paint(4, () => { sheet(6, 80, (u, v) => { const [z, y] = edge(v * TAU); return onNose(z * u, mix(cy, y, u), .012); }, .04);
+    tube(u => { const [z, y] = edge(u * TAU); return onNose(z, y, .024); }, .0105, 2.1, 90, 6); tube(u => onNose(0, cy + ry * mix(-.9, .9, u), .024), .012, 1.8, 8, 6);
+    for (const k of [-.33, .33]) thread(u => [mix(-.275, .275, u), cy + ry * k], .018, .0055, .55, 30); });
+});
+sides(s => { add(6.25, [1.1, .1, s * .9], () => {           // long lamps with two circles and a line of light over them
+    const lo = a => mix(.606, .658, sat1(a, .32, .84)), hi = a => mix(.735, .752, sat1(a, .32, .84));
+    paint(4, () => flat(s * .318, s * .845, lo, hi, .012, .09, 40, 10));
+    lamp(() => paint(2, () => { for (const [z, y] of [[.455, .680], [.625, .692]]) { const q = .050; tube(u => { const a = u * TAU; return onNose(s * (z + q * cos(a)), y + q * sin(a), .030); }, .0145, 3, 34, 6); sheet(3, 16, (u, v) => { const a = v * TAU, k = .024 * u; return onNose(s * (z + k * cos(a)), y + k * sin(a), .028); }, 1.7); }
+      thread(u => { const a = mix(.690, .838, u); return [s * a, hi(a) - .018]; }, .024, .0110, 2.7, 18); }));
+    thread(u => { const a = mix(.33, .85, u); return [s * a, lo(a) - .012]; }, .010, .006, 1.3); });
+  add(6.35, [-1.1, .1, s * .9], () => { lamp(() => paint(3, () => patch(tail, s * .425, s * .825, .675, .815, .012, (u, v) => seam(u, v, .42, .14, 1.1 + .15 * sin(v * PI * 12), .012), 50, 14)));
+    paint(4, () => patch(tail, s * .425, s * .825, .612, .675, .012, (u, v) => seam(u, v, .42, .063, u > .72 ? 1.2 : 1.8, .010), 50, 8)); patch(tail, s * .60, s * .845, .815, .945, .0, 1, 20, 10); patch(tail, s * .60, s * .845, .595, .615, .0, .15, 20, 3); });
+  add(6.5, [.2, .3, s * 1.2], () => { box([.68, 1.010, s * .935], [.055, .058, .105], .55, .55, 14); paint(4, () => { box([.628, 1.010, s * .935], [.006, .046, .090], 2.0, .5, 8); tube(line([.70, .955, s * .76], [.68, .985, s * .87]), .02, .15, 6, 6); }); }); });
+add(6.9, [-1.0, 0, 0], () => {                              // the number plate and the end of the pipe
+  paint(4, () => sheet(16, 60, (u, v) => { const z = (v * 2 - 1) * .245; return [tail(0, .03)[0] - .004, mix(.445, .30, u), z]; }, (u, v) => min(u, 1 - u, v, 1 - v) < .05 ? .6 : 2.7), 1);
+  paint(4, () => sides(s => { tube(line([-2.0, .215, s * .50], [-2.335, .205, s * .50]), u => .046 + .007 * step(.9, 1, u), 1.7, 14, 20); sheet(3, 20, (u, v) => [-2.33, .205 + .04 * u * sin(v * TAU), s * .50 + .04 * u * cos(v * TAU)], .03); }));
+});
+return { shut: V.a, half: V.b, open: V.c, i: V.i };
+})();
+
+</script>
+<script>
+'use strict';
+
+/* ===================== SETTINGS ===================== */
+const SHAPE = Object.assign({ sway: 0, turn: 1, spin: 0, pitch: 0, scale: 1, tall: 1, breath: 0 }, { title: "я уже еду", word: "ночной город", letter: [1.75, 2.7], tall: .66, scale: .97, pitch: .20, build: () => CAR });   // title, word and how it moves
+const DEFAULT_TEXT = SHAPE.title;  // text used when the link carries none
+const BURST_AT = 11.05;            // the shape bursts into flying letters
+const NAME_BREAK = 17.5;           // the name falls apart
+const BEAT = 1.3;                  // seconds between beats
+const GLOW = 1.0;                  // glow strength
+const LETTER = SHAPE.letter;       // letter cell on a 360 px wide screen
+const SCALE = 158 * SHAPE.scale; // half of the shape on a 360 px wide screen
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+// Flowers sway, firs turn around
+// Without the building: ?built in a browser, go-car[...]-b[-t...] in Telegram. The letters gather into the finished car
+const BUILT = GO ? /^go-sedan(?:-(?!t)[a-z0-9]+)*?-b(?:-t|$)/.test(RAW) : new URLSearchParams(location.search).has("built");
+const READY = BUILT ? 3 : 4.7;     // the last part is in its place, the lamps go on and the wheels start
+const yawAt = t => (Math.PI / 180) * (BUILT ? 125 + 14.7 * (t - 2.6) + 54 * smooth((t - 4.6) / 4) : 125 + 11 * (t - 4.4) + 84 * smooth((t - 6.2) / 3.6));   // the front while it is being built, then around to the back
+// Colors by part of a shape: 0 petals or needles, 1 stem and leaves (or wood), 2 star, stamens, lights, 3 bow, toys, gifts, 4 snow and glass
+// ?color=red in a browser, go-<name>-cred in Telegram
+const PALETTES = (() => {
+  const P = [1, .1, .55], winter = [[.08, .74, .28], [.6, .32, .15], [1, .74, .18], [1, .1, .16], [.55, .78, 1]];
+  return {
+    live: { all: [[.74, .79, .90], [.50, .56, .68], [1, .80, .42], [1, .05, .10], [.86, .92, 1]], lily: [[1, .22, .5], [.16, .72, .26], [1, .62, .1], [1, .2, .42], [.4, .72, 1]], rose: [[1, .05, .1], [.14, .66, .24], [1, .7, .2], [.86, .5, .2], [.5, .78, 1]], tree: winter, ball: winter },
+    pink: { all: [P, P, P, P, P] },
+    red: { all: [[1, .06, .09], [.8, .04, .08], [1, .3, .16], [1, .1, .12], [1, .3, .3]] },
+    violet: { all: [[.62, .2, 1], [.36, .2, .95], [1, .42, .95], [.95, .24, .8], [.6, .5, 1]] },
+    ice: { all: [[.12, .58, 1], [.1, .34, .9], [.4, .95, 1], [.2, .8, 1], [.5, .8, 1]] },
+    gold: { all: [[1, .6, .12], [.8, .38, .07], [1, .85, .35], [1, .42, .1], [1, .8, .5]] },
+    sunset: { all: [[1, .28, .3], [.52, .16, .86], [1, .72, .18], [1, .5, .16], [.95, .5, .8]] },
+  };
+})();
+const COLOR = (c => Object.hasOwn(PALETTES, c) ? c : "live")(GO && GO[5] || new URLSearchParams(location.search).get("color") || "live");
+const HUES = PALETTES[COLOR][SHAPE.family] || PALETTES[COLOR].all;
+// Double beat: strong "lub", weaker "dub"
+const bump = (x, w) => Math.exp(-x * x / (w * w));
+const beatAt = t => { const p = ((t % BEAT) + BEAT) % BEAT; return bump(p - .14, .085) + .55 * bump(p - .42, .10); };
+// Shade -> letter color and shade -> light between the letters
+const SHADE_MAX = 1.05;
+const LETTER_COLORS = [[0.0, 0.0, 0.0], [0.004, 0.001, 0.003], [0.035, 0.005, 0.022], [0.097, 0.018, 0.06], [0.165, 0.042, 0.107], [0.245, 0.059, 0.152], [0.345, 0.074, 0.201], [0.434, 0.121, 0.267], [0.513, 0.177, 0.331], [0.582, 0.236, 0.398], [0.672, 0.321, 0.49], [0.76, 0.421, 0.593], [0.887, 0.654, 0.785], [0.974, 0.876, 0.938], [0.989, 0.934, 0.974], [0.989, 0.934, 0.974], [0.989, 0.934, 0.974]];
+const LIGHT_COLORS = [[0.0, 0.0, 0.0], [0.027, 0.0, 0.011], [0.058, 0.0, 0.023], [0.101, 0.0, 0.043], [0.145, 0.0, 0.064], [0.197, 0.001, 0.087], [0.259, 0.002, 0.115], [0.321, 0.003, 0.143], [0.393, 0.005, 0.177], [0.481, 0.009, 0.22], [0.513, 0.028, 0.258], [0.497, 0.063, 0.29], [0.385, 0.182, 0.303], [0.327, 0.249, 0.31], [0.321, 0.266, 0.31], [0.316, 0.283, 0.31], [0.31, 0.3, 0.31]];
+
+/* ===================== TEXT ===================== */
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[6] || "") : RAW;
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-<name>-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
+
+// The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
+// Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
+function ownText() {
+  try {
+    let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
+    if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+    const lines = (t || "").split("\n"), q = new URLSearchParams(location.search), clean = (x, max) => Array.from((x || "").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+    return [clean(lines[0], 40), clean(q.get("w") ?? lines[1] ?? lines[0], 40), clean(q.get("n") ?? lines[2], 24)];
+  } catch (e) { return ["", "", ""]; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), TEXT = OWN || DEFAULT_TEXT;
+const LOOP = NAME ? 21 : 14.5;     // full cycle, seconds
+const gate = startGate(NAME, LOOP, SPEED);
+const TITLE = Array.from(TEXT + ':');
+const SAYS = SHAPE.says && SHAPE.says.map(([at, till, text], i, all) => [at, till, OWN && i === all.length - 1 ? OWN : text]);   // lines that replace each other
+const WORD = Array.from((!SAYS && OWNWORD || SHAPE.word).toUpperCase().replace(/ /g, '+') + '+');
+document.title = TEXT;
+const SEPARATORS = Array.from('.:*');                       // dim -> bright
+const GLYPHS = WORD.map(ch => ch === '+' ? '*' : ch).concat(SEPARATORS);
+
+/* ===================== HELPERS ===================== */
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+let tg = null;
+function initTelegram() {
+  tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg) return;
+  const safe = fn => { try { fn(); } catch (e) {} };        // old clients lack some methods
+  safe(() => tg.ready());
+  safe(() => tg.expand());
+  safe(() => tg.setHeaderColor('#000000'));
+  safe(() => tg.setBackgroundColor('#000000'));
+  safe(() => tg.disableVerticalSwipes()); safe(() => fullScreen(tg));
+}
+const haptic = () => { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} };
+
+/* ===================== SHADERS ===================== */
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+float hash(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ease(float x){ x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
+`;
+const QUAD_VS = HEAD + `out vec2 uv;
+void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+
+// The points move from a bud (aA) through the middle (aB) to the open shape (aC). Things that fly keep a place and three numbers in aA and aB.
+// aI: tone, glass, dull + 2 * hue, group. The groups are named in the models
+const SHAPE_VS = HEAD + `
+uniform float uR, uTime, uRoll, uLift, uLamp; uniform vec2 uC, uPx, uTurn, uRes2;
+in vec3 aA, aB, aC; in vec4 aN, aM, aI; out vec3 vN, vP, vI;
+mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+vec3 around(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1. - cos(a)); }
+void main(){
+  int group = int(aI.w * 255. + .5); float at = aN.w * 8., f = clamp((uTime - at) / .62, 0., 1.), e = f - 1., k = 1. + 2.1 * e * e * e + 1.1 * e * e, tone = aI.x * 3.;
+  if (f <= 0. && at > 0.) { gl_Position = vec4(2., 2., 2., 1.); vN = vP = vI = vec3(0.); return; }
+  if (at <= 0.) k = f = 1.;
+  vec3 p = aC, n = aN.xyz; float turn = length(aM.xyz) * 3.2, g = 1. - smoothstep(.25, 1., f);
+  if (turn > .01) { vec3 axis = normalize(aM.xyz); p = aB + around(p - aB, axis, turn * g); n = around(n, axis, turn * g); }
+  if (group == 1) { p.xy = aB.xy + rot(uRoll) * (p.xy - aB.xy); n.xy = rot(uRoll) * n.xy; } else if (group != 2 && group != 3) p.y += uLift;
+  if (group == 2 || group == 3) {
+    const float L = 1.7; float reach = L * smoothstep(1., 2.6, uTime);                       // half of its length; it rolls out from the middle
+    if (group == 3) { float c = mod(aB.x - uRoll * 0.1465 + L, 2. * L) - L; p.x += c - aB.x; }
+    float shadow = smoothstep(1.22, .98, abs(p.x)) * smoothstep(.56, .36, abs(p.z)) * smoothstep(2., 2.9, uTime);
+    tone *= (1. - smoothstep(.55, 1., abs(p.x) / max(reach, .01))) * (1. - .75 * shadow) * mix(.5, 1., smoothstep(2.8, 4.4, uTime)); }   // quiet while the car is being built
+  p = aB + (p - aB) * mix(.0, 1., smoothstep(0., .3, f)) + aA * (1. - k);
+  if (at > 0.) tone += .8 * exp(-max(0., uTime - at - .49) * 8.) * smoothstep(at + .36, at + .49, uTime);   // a flash when it clicks into place
+  if (group == 4) tone = tone * mix(.72, 1., min(uLamp, 1.)) + .9 * uLamp;
+  p.xz = rot(-uTurn.x) * p.xz; n.xz = rot(-uTurn.x) * n.xz; p.yz = rot(-uTurn.y) * p.yz; n.yz = rot(-uTurn.y) * n.yz;
+  vP = p; vN = n; vI = vec3(tone, aI.y, aI.z * 255.); float w = 5. / (5. - p.z); vec2 px = (uC + p.xy * w * uR) / uPx; gl_Position = vec4(px / uRes2 * 2. - 1., -p.z * .2, 1.); }`;
+const SHAPE_FS = HEAD + `
+in vec3 vN, vP, vI; out vec4 o;
+void main(){
+  vec3 n = normalize(vN); vec3 e = normalize(vec3(0., 0., 5.) - vP); if (dot(n, e) < 0.) n = -n;
+  float face = dot(n, e), k = vI.x; if (vI.y > .5 && face > vI.y - .5) discard;       // glass: only the edge is seen
+  vec3 l = normalize(vec3(-.6, .55, .58));
+  float d = max(dot(n, l), 0.), spec = pow(max(dot(n, normalize(l + e)), 0.), 16.), rim = pow(max(dot(n, normalize(vec3(.88, .05, .12))), 0.), 3.);
+  float gloss = 1. - mod(floor(vI.z + .5), 2.); vec3 m = reflect(-e, n);
+  spec = pow(max(dot(n, normalize(l + e)), 0.), 60.) * .75;                                        // lacquer: a small highlight,
+  float sky = smoothstep(-.02, .10, m.y) * (1. - smoothstep(.22, .62, m.y)) * .52 + smoothstep(.55, 1., m.y) * .26;   // the bright horizon and the sky in it
+  float s = .29 + .44 * pow(d, 1.2) + (spec + sky) * gloss + .13 * rim; if (s > .6) s = .6 + (s - .6) * .42;
+  s = k < .35 ? s * mix(.04, .42, k / .35) : k < 1. ? s * mix(.42, 1., (k - .35) / .65) : mix(s, .5 + .52 * s, min(k, 2.) - 1.);
+  if (k > 2.) s = mix(s, 1., k - 2.);
+  o = vec4(clamp(s / 1.05, .05, 1.), floor(vI.z * .5 + .25) / 8., 0., 1.);
+}`;
+// Dark outline where one part covers another, computed from the depth buffer
+const AO_FS = HEAD + `
+in vec2 uv; uniform sampler2D uCol, uDep; uniform vec2 uCellUv; out vec4 o;
+float near(float d, vec2 k){                              // a jump in depth, not a slope
+  float e1 = (d - texture(uDep, uv + k * uCellUv).r) / .2, e2 = (texture(uDep, uv - k * uCellUv).r - d) / .2;
+  if (e2 > .15 || e2 < 0.) e2 = 0.;
+  return clamp((e1 - 1.3 * e2) / .035, 0., 1.);
+}
+void main(){
+  vec4 c = texelFetch(uCol, ivec2(gl_FragCoord.xy), 0); float d = texture(uDep, uv).r, m = 0.;
+  if (c.a > 0.) {
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) m += near(d, vec2(x, y));
+  }
+  o = vec4(c.r * (1. - min(m / 2.4, 1.) * .8), c.g, 0., c.a);
+}`;
+// Every letter is its own quad: it reads its color from the 3D shape and can fly away
+const GLYPH_VS = HEAD + `int hueAt(sampler2D t, vec2 uv){                          // the part of the shape under a letter: never averaged
+  ivec2 z = textureSize(t, 0), p = ivec2(uv * vec2(z)); const ivec2 k[5] = ivec2[5](ivec2(0), ivec2(1, 1), ivec2(-1, -1), ivec2(1, -2), ivec2(-1, 2));
+  for (int i = 0; i < 5; i++) { vec4 c = texelFetch(t, clamp(p + k[i], ivec2(0), z - 1), 0); if (c.a > .5) return int(c.g * 8. + .5); }
+  return 0; }
+
+uniform sampler2D uTex; uniform ivec2 uGrid; uniform vec2 uCell, uRes, uCenter;
+uniform float uR, uAge, uTime, uGlyphs, uLod, uDpr, uWaveAge, uTouchPow; uniform vec2 uWave, uTouch;
+uniform int uWord; uniform float uSepFlag[64]; uniform vec3 uLut[85]; uniform float uBorn;
+uniform highp usampler2D uGoal; uniform float uNamed, uNameAge;   // where a letter goes when the name is gathered
+out vec2 vUV; out vec4 vCol; out float vDot; flat out float vGlyph;
+void main(){
+  int n = uGrid.x * uGrid.y, layer = gl_InstanceID / n, id = gl_InstanceID % n; ivec2 g = ivec2(id % uGrid.x, id / uGrid.x);
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 pos = (vec2(g) + .5) * uCell;
+  vec2 t = vec2(pos.x, 0.) / (vec2(uGrid) * uCell) + vec2(0., 1. - (float(g.y) + .5) / float(uGrid.y));
+  vec4 c = textureLod(uTex, t, uLod);
+  gl_Position = vec4(2., 2., 2., 1.); vUV = q; vCol = vec4(0.); vDot = 0.; vGlyph = 0.;
+  uvec4 to = uNamed > .5 ? texelFetch(uGoal, ivec2(g.x, g.y + layer * uGrid.y), 0) : uvec4(0u); bool chosen = to.a > 0u;
+  if (!chosen && (c.a < .42 || layer > 0)) return;
+  float lum = c.r / max(c.a, .01);
+  float li = lum * 16.; int l0 = int(min(li, 15.));
+  l0 += 17 * hueAt(uTex, t); c.rgb = mix(uLut[l0], uLut[l0 + 1], fract(min(li, 15.99)));
+  if (!chosen && lum < .035) return;
+  int w = (g.x + g.y * 3) % uWord;
+  vGlyph = float(w);
+  if (uSepFlag[w] > .5) vGlyph = float(uWord) + (lum < .10 ? 0. : lum < .32 ? 1. : 2.);
+
+  float r1 = hash2(vec2(g)), r2 = hash2(vec2(g) + 17.3), r3 = hash2(vec2(g) + 41.7);
+  float size = 1., alpha = min(1., c.a * 1.3) , boost = 1.;
+  vec2 off = vec2(0.); float age = uAge;
+  if (chosen) {                                             // fly to a place in the name, then fall apart from there
+    vec2 at = (vec2(to.xy) + .5) * uCell; float e = clamp((uAge - r1 * .7) / (1.7 + r2 * .8), 0., 1.), arc = sin(e * 3.1416); e = e * e * (3. - 2. * e);
+    pos = mix(pos, at, e) + uR * arc * vec2(sin(r3 * 6.3 + uAge * 1.7), cos(r3 * 6.3 + uAge * 1.3)) * (.06 + .14 * r2);
+    if (e > .5) { ivec2 k = ivec2(to.xy); w = (k.x + k.y * 3) % uWord; vGlyph = uSepFlag[w] > .5 ? float(uWord) + 2. : float(w); }
+    c.rgb = mix(c.rgb, mix(c.rgb / max(max(c.r, max(c.g, c.b)), .05), vec3(1., .75, .87), .35) * .95, e); alpha = mix(alpha, 1., e);
+    vDot = smoothstep(.15, .6, arc) * .85; size = mix(1., .55 + .45 * r3, vDot); boost += vDot * .5; age = uNameAge;
+  }
+
+  // Shock wave after a tap
+  vec2 dw = pos - uWave; float dist = length(dw) / uR;
+  float ring = exp(-pow((dist - uWaveAge * 1.9) * 7., 2.)) * exp(-uWaveAge * 1.7);
+  off += dw / (length(dw) + 1.) * ring * uR * .16; boost += ring * 1.1;
+  // Letters step away from the finger
+  vec2 df = pos - uTouch; float near = exp(-dot(df, df) / (uR * uR * .035)) * uTouchPow;
+  off += df / (length(df) + 1.) * near * uR * .13 + (vec2(r1, r2) - .5) * near * uR * .10;
+  boost += near * .7;
+
+  vec2 dc = pos - uCenter; float ph = r3 * 6.283, dn = length(dc) / uR;
+  // Birth: letters swirl in from all sides and take their places
+  float b = 1. - ease((uBorn - r1 * 1.1 - dn * .5) / 1.25);
+  if (b > 0.){
+    if (b > .995) return;
+    float an = atan(dc.y, dc.x) + b * 1.5 + (r2 - .5) * 1.4 * b;
+    off += vec2(cos(an), sin(an)) * (length(dc) + uR * b * b * (.25 + r3 * 1.0)) - dc;
+    vDot = smoothstep(.12, .75, b) * .9; size = mix(1., .4 + .5 * r2, vDot);
+    alpha *= pow(1. - b, .8); boost += b * .9;
+  }
+  // Burst: everything flies away from the center and turns into falling sparks
+  if (age > 0.){
+    float a = age - dn * .10 - r1 * .10;
+    if (a > 0.){
+      float life = 1.3 + r2 * 1.7, f = 1. - a / life;
+      if (f <= 0.) return;
+      vec2 dir = normalize(dc + (vec2(r1, r3) - .5) * uR * .45);
+      off += uR * (dir * (1. - exp(-a * 2.4)) * (.22 + r2 * r2 * 1.05)
+                 + vec2(sin(a * 2.7 + ph) * .05 * a, .13 * a * a + cos(a * 2.1 + ph) * .03 * a));
+      vDot = smoothstep(.25, 1.1, a) * .9;                     // letters fly first, then turn into sparks
+      size = mix(1., mix(.35, .95, r3 * r3), vDot);
+      alpha *= pow(f, 1.2);
+      boost += exp(-a * 5.) * .9 + vDot * (.35 + .9 * pow(.5 + .5 * sin(uTime * (7. + r1 * 9.) + ph), 4.));
+    }
+  }
+  // Tiny shimmer keeps the letters alive
+  boost *= 1. + .07 * sin(uTime * 2.2 + r1 * 6.283) * (1. - vDot);
+  vec2 half_ = mix(uCell, vec2(uCell.y), vDot) * .5 * size;
+  vec2 p = pos + off + (q * 2. - 1.) * half_;
+  gl_Position = vec4(p.x / uRes.x * 2. - 1., 1. - p.y / uRes.y * 2., 0., 1.);
+  vCol = vec4(c.rgb * boost, alpha);
+}`;
+const GLYPH_FS = HEAD + `
+in vec2 vUV; in vec4 vCol; in float vDot; flat in float vGlyph;
+uniform sampler2D uAtlas; uniform float uGlyphs, uGain; out vec4 o;
+void main(){
+  float m = texture(uAtlas, vec2((vGlyph + clamp(vUV.x, .002, .998)) / uGlyphs, vUV.y)).a;
+  float r = length(vUV * 2. - 1.);
+  float dotm = smoothstep(1., .25, r);
+  float a = mix(m, dotm, vDot) * vCol.a;
+  vec3 c = vCol.rgb;
+  o = vec4(max(c, 0.) * a * uGain, a);
+}`;
+// Soft light of the shape behind the letters
+const BODY_FS = HEAD + `int hueAt(sampler2D t, vec2 uv){                          // the part of the shape under a letter: never averaged
+  ivec2 z = textureSize(t, 0), p = ivec2(uv * vec2(z)); const ivec2 k[5] = ivec2[5](ivec2(0), ivec2(1, 1), ivec2(-1, -1), ivec2(1, -2), ivec2(-1, 2));
+  for (int i = 0; i < 5; i++) { vec4 c = texelFetch(t, clamp(p + k[i], ivec2(0), z - 1), 0); if (c.a > .5) return int(c.g * 8. + .5); }
+  return 0; }
+
+in vec2 uv; uniform sampler2D uTex; uniform vec2 uUv; uniform float uLod; uniform vec3 uLut[85]; uniform float uBody; uniform vec2 uDots; out vec4 o;
+void main(){
+  vec2 t = vec2(uv.x * uUv.x, 1. - (1. - uv.y) * uUv.y);
+  vec4 q = textureLod(uTex, t, uLod);
+  float li = clamp(q.r / max(q.a, .05), 0., 1.) * 16.; int l0 = int(min(li, 15.));
+  l0 += 17 * hueAt(uTex, t); vec3 c = mix(uLut[l0], uLut[l0 + 1], fract(min(li, 15.99))) * smoothstep(.1, .9, q.a);
+  o = vec4(c * uBody * (.82 + .34 * cos(uv.x * uDots.x) * cos(uv.y * uDots.y)), 1.);
+}`;
+const DOWN_FS = HEAD + `
+in vec2 uv; uniform sampler2D uTex; uniform vec2 uPx; out vec4 o;
+void main(){
+  vec3 c = texture(uTex, uv).rgb * 4.;
+  c += texture(uTex, uv + uPx).rgb + texture(uTex, uv - uPx).rgb;
+  c += texture(uTex, uv + vec2(uPx.x, -uPx.y)).rgb + texture(uTex, uv - vec2(uPx.x, -uPx.y)).rgb;
+  o = vec4(c / 8., 1.);
+}`;
+const UP_FS = HEAD + `
+in vec2 uv; uniform sampler2D uTex; uniform vec2 uPx; uniform float uGain; out vec4 o;
+void main(){
+  vec3 c = vec3(0.);
+  c += texture(uTex, uv + vec2(-2., 0.) * uPx).rgb + texture(uTex, uv + vec2(2., 0.) * uPx).rgb;
+  c += texture(uTex, uv + vec2(0., -2.) * uPx).rgb + texture(uTex, uv + vec2(0., 2.) * uPx).rgb;
+  c += 2. * (texture(uTex, uv + uPx).rgb + texture(uTex, uv - uPx).rgb
+     + texture(uTex, uv + vec2(uPx.x, -uPx.y)).rgb + texture(uTex, uv - vec2(uPx.x, -uPx.y)).rgb);
+  o = vec4(c / 12. * uGain, 1.);
+}`;
+const FINAL_FS = HEAD + `
+in vec2 uv; uniform sampler2D uTex, uBody; uniform float uGlow, uTime; out vec4 o;
+void main(){
+  vec3 b = texture(uTex, uv).rgb * uGlow;
+  vec3 c = b / (1. + max(b.r, max(b.g, b.b)) * .15);
+  c += (hash2(gl_FragCoord.xy + fract(uTime)) - .5) / 255. * 1.5;   // dithering removes banding
+  o = vec4(max(c, 0.), 1.);
+}`;
+/* ===================== WEBGL SETUP ===================== */
+const canvas = document.getElementById('c');
+const panel = document.getElementById('panel');
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+if (!gl) {
+  document.getElementById('typed').textContent = 'Обнови Telegram, чтобы это увидеть';
+  throw new Error('WebGL2 is not available');
+}
+canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+const HDR = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  ['aA', 'aB', 'aC', 'aN', 'aM', 'aI'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+    const n = gl.getActiveUniform(p, i).name.replace('[0]', '');
+    u[n] = gl.getUniformLocation(p, n);
+  }
+  return { p, u };
+}
+const P = {
+  shape: program(SHAPE_VS, SHAPE_FS), ao: program(QUAD_VS, AO_FS), glyph: program(GLYPH_VS, GLYPH_FS),
+  body: program(QUAD_VS, BODY_FS), down: program(QUAD_VS, DOWN_FS), up: program(QUAD_VS, UP_FS),
+  final: program(QUAD_VS, FINAL_FS),
+};
+
+function texture(w, h, internal, format, type, filter) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function target(w, h, { hdr = false, depth = false, mip = false } = {}) {
+  w = Math.max(1, w | 0); h = Math.max(1, h | 0);
+  const float = hdr && HDR;
+  const tex = texture(w, h, float ? gl.RGBA16F : gl.RGBA8, gl.RGBA, float ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
+                      mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  let dep = null;
+  if (depth) {
+    dep = texture(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dep, 0);
+  }
+  return { w, h, tex, fb, dep };
+}
+function freeTarget(t) {
+  gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); if (t.dep) gl.deleteTexture(t.dep);
+}
+
+// 48 bytes a point: three places, two normals (the first one carries the delay), four small numbers
+const meshVao = gl.createVertexArray(); gl.bindVertexArray(meshVao);
+const indexCount = (() => {
+  const { shut, half, open, i: index } = SHAPE.build(), n = open.length / 11, data = new ArrayBuffer(n * 48), f = new Float32Array(data), b = new Int8Array(data), u = new Uint8Array(data);
+  for (let i = 0; i < n; i++) {
+    const a = i * 11, w = i * 12, c = i * 48 + 36;
+    for (let k = 0; k < 3; k++) { f[w + k] = shut[a + k]; f[w + 3 + k] = half[a + k]; f[w + 6 + k] = open[a + k]; b[c + k] = Math.round(shut[a + 3 + k] * 127); b[c + 4 + k] = Math.round(open[a + 3 + k] * 127); }
+    b[c + 3] = Math.round(Math.min(1, open[a + 10]) * 127);
+    u[c + 8] = Math.round(clamp(open[a + 6] / 3) * 255); u[c + 9] = Math.round(open[a + 7] * 255); u[c + 10] = open[a + 8]; u[c + 11] = open[a + 9];
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  [[3, gl.FLOAT, 0], [3, gl.FLOAT, 12], [3, gl.FLOAT, 24], [4, gl.BYTE, 36], [4, gl.BYTE, 40], [4, gl.UNSIGNED_BYTE, 44]].forEach(([size, type, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, type !== gl.FLOAT, 48, at); });
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+  return index.length;
+})();
+const emptyVao = gl.createVertexArray();
+gl.bindVertexArray(emptyVao);
+
+/* ===================== LAYOUT ===================== */
+const SX = 4, SY = 6;                                       // shape pixels per letter
+let W, H, DPR, maxDpr = 3, cellW, cellH, cols, rows, cx, cy, R;
+let solid, shaded, glow = [], atlas = null;
+
+function layout() {
+  W = innerWidth; H = innerHeight;
+  if (!W || !H) return;
+  DPR = Math.min(window.devicePixelRatio || 1, maxDpr);
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  const bottom = (panel.classList.contains('hidden') ? 16 : 166) + inset('bottom'), top = 50 + inset('top'), free = H - bottom - top;
+  const k = Math.max(.3, Math.min(W / 360, free / (350 * SHAPE.tall), 2.6));
+  R = SCALE * k;
+  cx = W / 2; cy = top + free * .5;
+  cellW = Math.max(2, Math.round(LETTER[0] * k * DPR));     // whole device pixels keep text crisp
+  cellH = Math.max(3, Math.round(LETTER[1] * k * DPR));
+  cols = Math.ceil(canvas.width / cellW); rows = Math.ceil(canvas.height / cellH);
+
+  [solid, shaded, ...glow].forEach(t => t && freeTarget(t));
+  solid = target(cols * SX, rows * SY, { depth: true });
+  shaded = target(cols * SX, rows * SY, { mip: true });
+  glow = [];
+  for (let i = 0, w = canvas.width / 2, h = canvas.height / 2; i < 6; i++, w /= 2, h /= 2)
+    glow.push(target(w, h, { hdr: true }));
+  buildAtlas();
+  tied = -1; if (NAME) places = nameCells();
+}
+
+// Cells of the letter grid covered by the name, written as large as it fits, in one or two lines
+function nameCells() {
+  const c = document.createElement("canvas"), a = c.getContext("2d", { willReadFrequently: true }), k = 4, w = cols * k, h = Math.round(rows * k * cellH / cellW), box = Math.min(w, h * .9, 2 * R * 1.6 * DPR / cellW * k); c.width = w; c.height = h;
+  const words = NAME.split(" "); let best = [NAME], font = 0;
+  const fit = lines => { a.font = '900 100px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif'; return Math.min(box * .96 / Math.max(...lines.map(l => a.measureText(l).width)) * 100, box * .42, box * .8 / lines.length); };
+  for (let i = words.length; i > 0; i--) { const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")].filter(Boolean), f = fit(lines); if (f > font * 1.15) { font = f; best = lines; } }
+  a.font = `900 ${font}px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif`; a.textAlign = "center"; a.textBaseline = "middle";
+  best.forEach((l, i) => a.fillText(l, w / 2, cy / H * h + (i - (best.length - 1) / 2) * font * 1.02));
+  const d = a.getImageData(0, 0, w, h).data, cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let sum = 0, n = 0; for (let v = Math.floor(y * h / rows); v < Math.floor((y + 1) * h / rows); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
+    if (sum > n * 115) cells.push([x, y]);
+  }
+  return cells;
+}
+// Give every cell of the name a letter of the shape; called once per cycle, when the shape bursts
+let goal = null, places = [], tied = -1;
+function gather() {
+  const w = shaded.w, px = new Uint8Array(w * shaded.h * 4), from = [], map = new Uint8Array(cols * rows * 8);
+  const mixed = l => l.map(p => [p[0] + Math.random() * 6, p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shaded.fb); gl.readPixels(0, 0, w, shaded.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let a = 0, l = 0;
+    for (const v of [0, 2]) for (const u of [0, 1]) { const i = (((rows - 1 - y) * SY + v) * w + x * SX + u) * 4; l += px[i]; a += px[i + 3]; }
+    if (a > 500 && l > 80) from.push([x, y]);
+  }
+  const a = mixed(from), b = mixed(places);
+  if (a.length) b.forEach((p, i) => { const [x, y] = a[Math.floor((i + .5) * a.length / b.length)]; let at = (y * cols + x) * 4; if (map[at + 3]) at += cols * rows * 4; map.set([p[0], p[1], 0, 255], at); });
+  if (goal) gl.deleteTexture(goal);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  goal = texture(cols, rows * 2, gl.RGBA8UI, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, gl.NEAREST);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows * 2, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, map);
+}
+
+function buildAtlas() {
+  const c = document.createElement('canvas');
+  c.width = cellW * GLYPHS.length; c.height = cellH;
+  const a = c.getContext('2d');
+  a.font = `700 ${cellH * 1.08}px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", monospace`;
+  a.textAlign = 'center'; a.textBaseline = 'alphabetic'; a.fillStyle = '#fff';
+  GLYPHS.forEach((ch, i) => {
+    a.save();
+    a.beginPath(); a.rect(i * cellW, 0, cellW, cellH); a.clip();
+    a.translate((i + .5) * cellW, cellH * (ch === '*' ? .92 : .80));
+    a.scale(Math.min(1, cellW * 1.0 / (a.measureText(ch).width || 1)), 1);
+    a.fillText(ch, 0, 0);
+    a.restore();
+  });
+  if (atlas) gl.deleteTexture(atlas);
+  atlas = texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);
+}
+
+/* ===================== TOUCH ===================== */
+const touch = { x: 0, y: 0, down: false, pow: 0, moved: 0, spin: 0, vel: 0, lift: 0 };
+const wave = { x: 0, y: 0, start: -99 };
+canvas.addEventListener('pointerdown', e => {
+  touch.down = true; touch.moved = 0; touch.x = e.clientX; touch.y = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (!touch.down) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  touch.moved += Math.abs(dx) + Math.abs(dy);
+  touch.vel = touch.vel * .6 + dx / R * .22;
+  touch.spin += dx / R * .62;
+  touch.lift = clamp(touch.lift + dy / R * .3, -.5, .6);
+  touch.x = e.clientX; touch.y = e.clientY;
+});
+const release = e => {
+  if (!touch.down) return;
+  touch.down = false;
+  if (e.type === 'pointerup' && touch.moved < 9) {
+    if (!CLEAN && panel.classList.contains('hidden') && touch.y > H - 90) {   // tap the bottom to bring the code back
+      panel.classList.remove('hidden'); layout(); return;
+    }
+    wave.x = touch.x; wave.y = touch.y; wave.start = clock; touch.vel = 0; haptic();
+  }
+};
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+if (CLEAN) { panel.classList.add('hidden'); panel.style.display = 'none'; }
+
+/* ===================== CODE PANEL ===================== */
+const CODE = `import math
+from garage import Car, Part, Road, ease, bolt
+from screen import Screen
+
+WORD = %WORD%
+PAINT = palette(%COLOR%)
+ASSEMBLE = ${BUILT ? "False" : "True"}
+READY = 4.7 if ASSEMBLE else 3.0
+
+PARTS = [
+    Part("frame", at=0.0),
+    Part("gearbox", at=1.4, come="below"),
+    Part("engine", at=1.6, come="above"),
+    Part("seats", at=1.8, come="above"),
+    Part("wheels", at=2.0, come="sides", spin=1),
+    Part("shell", at=2.5, come="above"),
+    Part("glass", at=2.8, come="front"),
+    Part("doors", at=3.1, come="sides", count=4),
+    Part("boot", at=3.2, come="back", hinge=52),
+    Part("bonnet", at=3.3, come="above", hinge=57),
+    Part("bumpers", at=3.5, come="front"),
+    Part("lamps", at=3.7, come="front"),
+    Part("mirrors", at=3.9, come="sides"),
+    Part("plates", at=4.0, come="back"),
+]
+
+def place(part, t):
+    k = ease((t - part.at) / 0.62)
+    angle = part.hinge * (1 - k)
+    return part.come * (1 - k), angle
+
+def build(car, t):
+    for part in PARTS:
+        if t < part.at:
+            continue
+        offset, angle = place(part, t)
+        car.put(part, offset, angle)
+        if t > part.at + 0.62:
+            bolt(car, part, torque=90)
+
+def drive(car, t):
+    car.lamps = "on"
+    car.wheels.turn(5 * t ** 1.6)
+    car.yaw += math.radians(40) * t
+
+def render(screen, car):
+    for x, y, p in car.project(screen):
+        ch = WORD[(x + y * 3) % len(WORD)]
+        screen.put(x, y, ch, PAINT[p.part](p.light))
+
+def main():
+    screen = Screen(title=%TITLE%)
+    car, road = Car("night sedan", color="black"), Road()
+    while car.fuel:
+        t = screen.time % 14.5
+        build(car, t if ASSEMBLE else 99)
+        road.draw(screen, lines=("dashed", "solid"))
+        if t > READY:
+            drive(car, t - READY)
+            road.move(car.speed)
+        render(screen, car)
+        screen.flip(fps=60)
+
+if __name__ == "__main__":
+    main()`.replace("%TITLE%", () => JSON.stringify(TITLE.join(""))).replace("%COLOR%", JSON.stringify(COLOR)).replace("%WORD%", () => JSON.stringify(WORD.join("").replace(/\+/g, " "))).split("\n");
+
+const LINE = 14.5;
+const codeEl = document.getElementById('code');
+function highlight(src) {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const re = /("(?:[^"\\]|\\.)*"|#.*)|\b(import|from|def|return|for|in|if|else|while|not|and|or|True|False|class)\b|([A-Za-z_]\w*)(?=\()|(\b\d*\.?\d+\b)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    out += `<span class="${m[1] ? 's' : m[2] ? 'k' : m[3] ? 'f' : 'n'}">${esc(m[0])}</span>`;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+codeEl.innerHTML = CODE.map((s, i) => `<div class="ln"><b>${i + 1}</b>${highlight(s)}</div>`).join('');
+const lineEls = [...codeEl.children];
+let activeLine = -1, scroll = 0;
+
+function updateCode(t, dt) {
+  const line = Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.6) * CODE.length));
+  if (line !== activeLine) {
+    if (lineEls[activeLine]) lineEls[activeLine].classList.remove('on');
+    lineEls[line].classList.add('on');
+    activeLine = line;
+  }
+  const target = clamp((line - 3.6) * LINE, 0, CODE.length * LINE - 119);
+  scroll += (target - scroll) * (1 - Math.exp(-dt * 7));
+  codeEl.style.transform = `translateY(${-scroll.toFixed(2)}px)`;
+}
+document.getElementById('close').addEventListener('click', () => { panel.classList.add('hidden'); layout(); });
+
+/* ===================== FRAME ===================== */
+const typedEl = document.getElementById('typed'), caretEl = document.getElementById('caret');
+let typedCount = -1, clock = 0;
+
+function use(prog, dst, uniforms = {}, textures = {}) {
+  gl.useProgram(prog.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null);
+  gl.viewport(0, 0, dst ? dst.w : canvas.width, dst ? dst.h : canvas.height);
+  let unit = 0;
+  for (const n in textures) {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, textures[n]);
+    gl.uniform1i(prog.u[n], unit++);
+  }
+  for (const n in uniforms) {
+    const v = uniforms[n], l = prog.u[n];
+    if (l === undefined) continue;
+    if (v.length === 4) gl.uniform4f(l, ...v); else if (Array.isArray(v)) gl.uniform2f(l, v[0], v[1]); else gl.uniform1f(l, v);
+  }
+}
+const fullscreen = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+const quads = n => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+
+const blank = texture(1, 1, gl.RGBA8UI, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, gl.NEAREST);
+function drawLetters(dst, uniforms, gain) {
+  use(P.glyph, dst, { ...uniforms, uGain: gain }, { uTex: shaded.tex, uAtlas: atlas, uGoal: goal || blank });
+  gl.uniform2i(P.glyph.u.uGrid, cols, rows);
+  gl.uniform1i(P.glyph.u.uWord, WORD.length);
+  gl.uniform1fv(P.glyph.u.uSepFlag, sepFlags);
+  gl.uniform3fv(P.glyph.u.uLut, letterLut);
+  quads(cols * rows * (uniforms.uNamed ? 2 : 1));
+}
+// The steps of brightness and of whiteness are those of the pink pages, only the color between them is new
+const tint = table => new Float32Array(HUES.flatMap((h, k) => table.flatMap(([r, g]) => { const w = (k === 2 ? .5 : 1) * (r > 0 ? clamp((g / r - .13) / .82) : 0); return h.map(x => r * (x * (1 - w) + w)); })));
+const letterLut = tint(LETTER_COLORS).map(x => Math.min(1, 1.12 * Math.pow(x, .84))), lightLut = tint(LIGHT_COLORS);
+const BODY = .5, HALO = .12;                               // light between letters, halo of the letters
+const sepFlags = new Float32Array(64);
+WORD.forEach((ch, i) => { if (ch === '+') sepFlags[i] = 1; });
+
+function drawFrame(time, dt) {
+  if (!W || !H) return;
+  const t = time % LOOP, ft = Math.min(t, BURST_AT), age = t - BURST_AT;
+
+  // The title is typed once and stays between loops
+  if (SAYS) {
+    let i = 0; while (SAYS[i + 1] && SAYS[i + 1][0] <= t) i++;
+    const [at, till, text] = SAYS[i], done = clamp((t - at) / (till - at));
+    const now = Array.from(text.replace('%', Math.floor(done * 100) + '%')).slice(0, Math.max(0, Math.floor((t - at) / .045))).join('');
+    if (now !== typedCount) { typedCount = now; typedEl.textContent = now; }
+  }
+  const count = SAYS ? typedCount : Math.min(TITLE.length, Math.floor(Math.max(0, time - .4) / .15));
+  if (count !== typedCount) { typedEl.textContent = TITLE.slice(0, count).join(''); typedCount = count; }
+  caretEl.style.opacity = time % 1.06 < .6 ? 1 : 0;
+  if (!CLEAN) updateCode(t, dt);
+
+  // Finger physics
+  touch.pow += ((touch.down ? 1 : 0) - touch.pow) * (1 - Math.exp(-dt * 9));
+  if (!touch.down) {
+    touch.spin += touch.vel * dt * 26; touch.vel *= Math.exp(-dt * 2.4);
+    touch.lift *= Math.exp(-dt * 1.2);
+  }
+
+  // Pulse: the regular rhythm plus an extra strong beat after a tap
+  const alive = smooth((t - 2.2) / .6), tapAge = clock - wave.start;
+  const beat = beatAt(ft) * alive + 1.5 * bump(tapAge - .12, .10) + .8 * bump(tapAge - .40, .11);
+  const beatAge = Math.min(((ft - .10) % BEAT + BEAT) % BEAT, Math.max(0, tapAge - .08));
+  const charge = smooth((t - BURST_AT + .45) / .45);          // it swells and glows right before the burst
+
+  // 1. Real 3D shape in a small buffer; it stays as it is while its letters are in the name
+  const gridW = cols * cellW / DPR, gridH = rows * cellH / DPR, cycle = Math.floor(time / LOOP), named = NAME && age > 0;
+  if (!named || tied !== cycle) {
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  use(P.shape, solid, { uTime: BUILT ? 99 : ft, uRoll: 5 * Math.pow(Math.max(0, ft - READY), 1.6), uLamp: ft < READY ? 0 : ft < READY + .12 ? 1 : ft < READY + .26 ? .15 : 1,
+    uLift: BUILT ? 0 : .055 * (1 - smooth((ft - 2.55) / .25)) - .012 * Math.exp(-Math.max(0, ft - 2.8) * 5) * Math.sin(Math.max(0, ft - 2.8) * 16), uTurn: [yawAt(ft) + touch.spin, SHAPE.pitch + .04 * Math.sin(ft * .8) + touch.lift], uR: R, uC: [cx, gridH - cy], uPx: [gridW / solid.w, gridH / solid.h], uRes2: [solid.w, solid.h] });
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.bindVertexArray(meshVao); gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_INT, 0); gl.bindVertexArray(emptyVao); gl.disable(gl.DEPTH_TEST);
+
+  // 2. Dark outlines
+  use(P.ao, shaded, { uCellUv: [1 / cols, 1 / rows] }, { uCol: solid.tex, uDep: solid.dep });
+  fullscreen();
+  gl.bindTexture(gl.TEXTURE_2D, shaded.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  if (named) { gather(); tied = cycle; }
+  }
+  gl.disable(gl.BLEND);
+
+  // 3. Everything that glows, at half size
+  const letters = {
+    uCell: [cellW, cellH], uRes: [canvas.width, canvas.height], uCenter: [cx * DPR, cy * DPR], uR: R * 1.9 * DPR,
+    uAge: age, uTime: time, uGlyphs: GLYPHS.length, uLod: 2, uDpr: DPR,
+    uWave: [wave.x * DPR, wave.y * DPR], uWaveAge: Math.max(0, clock - wave.start),
+    uTouch: [touch.x * DPR, touch.y * DPR], uTouchPow: touch.pow, uBorn: t - .35,
+    uNamed: named ? 1 : 0, uNameAge: t - NAME_BREAK,
+  };
+  use(P.body, glow[0], { uUv: [W / gridW, H / gridH], uLod: 3,
+    uBody: BODY * smooth((t - 1.3) / 1.5) * (1 + .35 * beat + 1.2 * charge) * (age > 0 ? Math.exp(-age * 9) : 1),
+    uDots: [6.2832 * canvas.width / cellW / 4.5, 6.2832 * canvas.height / cellH / 3] }, { uTex: shaded.tex });
+  gl.uniform3fv(P.body.u.uLut, lightLut);
+  fullscreen();
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  drawLetters(glow[0], letters, HALO * (1 + beat) + .9 * Math.max((named ? .35 : 1) * clamp(age * 3), clamp((2.4 - t) / 1.2)));
+
+  // 4. Glow pyramid
+  gl.disable(gl.BLEND);
+  for (let i = 1; i < glow.length; i++) {
+    use(P.down, glow[i], { uPx: [1 / glow[i - 1].w, 1 / glow[i - 1].h] }, { uTex: glow[i - 1].tex });
+    fullscreen();
+  }
+  gl.enable(gl.BLEND);
+  const gains = [.35, .30, .22, .15, .1];
+  for (let i = glow.length - 1; i > 0; i--) {
+    use(P.up, glow[i - 1], { uPx: [.5 / glow[i].w, .5 / glow[i].h], uGain: gains[i - 1] }, { uTex: glow[i].tex });
+    fullscreen();
+  }
+
+  // 5. Screen: glow, crisp letters on top
+  gl.disable(gl.BLEND);
+  use(P.final, null, { uGlow: GLOW, uTime: time }, { uTex: glow[0].tex });
+  fullscreen();
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  drawLetters(null, letters, 1.12);
+}
+
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80); });
+layout();
+
+// Weak phones: lower the resolution step by step until the animation is smooth
+let prev = 0, slow = 0, frames = 0;
+function watchSpeed(ms) {
+  if (ms > 200) return;
+  slow += ms; frames++;
+  if (frames < 90) return;
+  if (slow / frames > 26 && DPR > 1.5) { maxDpr = Math.max(1.5, DPR - .5); layout(); }
+  slow = frames = 0;
+}
+function loop(now) {
+  if (gate.wait()) { prev = now; requestAnimationFrame(loop); return; }
+  const ms = now - (prev || now), step = Math.min(.25, ms / 1000), dt = Math.min(.05, step);   // a slow phone skips frames, the time goes on
+  prev = now; clock += step * SPEED; gate.follow(clock);
+  watchSpeed(ms);
+  if (!window.still) drawFrame(clock, dt);
+  requestAnimationFrame(loop);
+}
+window.seek = t => { window.still = true; drawFrame(t, 1); };   // a single moment, for tests
+window.ready = true;
+requestAnimationFrame(loop);
+
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = initTelegram; document.head.appendChild(script);
+}
+</script>
+</body>
+</html>
