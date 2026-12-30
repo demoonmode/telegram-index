@@ -46,6 +46,7 @@
 | `joy` | серый котик смеётся и крутит головой, вокруг поднимаются сердечки | https://t.me/fundownbot/letter?startapp=go-joy |
 | `nap` | полосатый котёнок спит, его накрывают клетчатым одеялом; собран из настоящих кадров | https://t.me/fundownbot/letter?startapp=go-nap |
 | `paw` | чёрно-белая кошачья лапка: подушечка сжимается, выходят когти | https://t.me/fundownbot/letter?startapp=go-paw |
+| `pubg` | знак PUBG: рамка падает, буквы вбивает по одной, как выстрелами | https://t.me/fundownbot/letter?startapp=go-pubg |
 | `ribbonfir` | плоская ёлка из изумрудных лент: лента льётся от золотой звезды, вокруг падает снег | https://t.me/fundownbot/letter?startapp=go-ribbonfir |
 
 Во всех текст можно заменить в ссылке: `.../heart/?t=Маша`.
