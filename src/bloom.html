@@ -81,7 +81,7 @@ const yawAt = t => SHAPE.sway * Math.sin(t * SHAPE.turn - .9) + SHAPE.spin * t;
 const PALETTES = (() => {
   const P = [1, .1, .55], winter = [[.08, .74, .28], [.6, .32, .15], [1, .74, .18], [1, .1, .16], [.55, .78, 1]];
   return {
-    live: { lily: [[1, .22, .5], [.16, .72, .26], [1, .62, .1], [1, .2, .42], [.4, .72, 1]], rose: [[1, .05, .1], [.14, .66, .24], [1, .7, .2], [.86, .5, .2], [.5, .78, 1]], tree: winter, ball: winter, higan: [[1, .015, .03], [.62, .01, .025], [1, .05, .04], [1, .02, .05], [1, .1, .1]] },
+    live: { lily: [[1, .22, .5], [.16, .72, .26], [1, .62, .1], [1, .2, .42], [.4, .72, 1]], rose: [[1, .05, .1], [.14, .66, .24], [1, .7, .2], [.86, .5, .2], [.5, .78, 1]], tree: winter, ball: winter, valley: [[1, .97, .95], [.10, .50, .14], [1, .74, .25], [.42, .82, .22], [1, .42, .62]], higan: [[1, .015, .03], [.62, .01, .025], [1, .05, .04], [1, .02, .05], [1, .1, .1]] },
     pink: { all: [P, P, P, P, P] },
     red: { all: [[1, .06, .09], [.8, .04, .08], [1, .3, .16], [1, .1, .12], [1, .3, .3]] },
     violet: { all: [[.62, .2, 1], [.36, .2, .95], [1, .42, .95], [.95, .24, .8], [.6, .5, 1]] },
@@ -427,6 +427,7 @@ const SX = 4, SY = 6;                                       // shape pixels per 
 let W, H, DPR, maxDpr = 3, cellW, cellH, cols, rows, cx, cy, R;
 let solid, shaded, glow = [], atlas = null;
 
+const BIG = !SAYS && OWNWORD ? Math.max(1, 2.9 / LETTER[0]) : 1;   // own words are written larger and on a darker ground, so they can be read
 function layout() {
   W = innerWidth; H = innerHeight;
   if (!W || !H) return;
@@ -436,8 +437,8 @@ function layout() {
   const k = Math.max(.3, Math.min(W / 360, free / (350 * SHAPE.tall), 2.6));
   R = SCALE * k;
   cx = W / 2; cy = top + free * .5;
-  cellW = Math.max(2, Math.round(LETTER[0] * k * DPR));     // whole device pixels keep text crisp
-  cellH = Math.max(3, Math.round(LETTER[1] * k * DPR));
+  cellW = Math.max(2, Math.round(LETTER[0] * BIG * k * DPR));     // whole device pixels keep text crisp
+  cellH = Math.max(3, Math.round(LETTER[1] * BIG * k * DPR));
   cols = Math.ceil(canvas.width / cellW); rows = Math.ceil(canvas.height / cellH);
 
   [solid, shaded, ...glow].forEach(t => t && freeTarget(t));
@@ -660,7 +661,7 @@ function drawFrame(time, dt) {
     uNamed: named ? 1 : 0, uNameAge: t - NAME_BREAK,
   };
   use(P.body, glow[0], { uUv: [W / gridW, H / gridH], uLod: 3,
-    uBody: BODY * smooth((t - 1.3) / 1.5) * (1 + .35 * beat + 1.2 * charge) * (age > 0 ? Math.exp(-age * 9) : 1),
+    uBody: BODY * (SHAPE.body ?? (BIG > 1 ? .6 : 1)) * smooth((t - 1.3) / 1.5) * (1 + .35 * beat + 1.2 * charge) * (age > 0 ? Math.exp(-age * 9) : 1),
     uDots: [6.2832 * canvas.width / cellW / 4.5, 6.2832 * canvas.height / cellH / 3] }, { uTex: shaded.tex });
   gl.uniform3fv(P.body.u.uLut, lightLut);
   fullscreen();

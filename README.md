@@ -36,6 +36,9 @@
 | `lily` | лилия «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-lily |
 | `lilybunch` | букет лилий «для тебя» | https://t.me/fundownbot/letter?startapp=go-lilybunch |
 | `higan` | красная паучья лилия, медленно распускается | https://t.me/fundownbot/letter?startapp=go-higan |
+| `valley` | ландыш: белые колокольчики раскрываются снизу вверх | https://t.me/fundownbot/letter?startapp=go-valley |
+| `valleybunch` | букет ландышей с бантом | https://t.me/fundownbot/letter?startapp=go-valleybunch |
+| `ribbonvalley` | ландыш из светящихся лент, рисуется на глазах | https://t.me/fundownbot/letter?startapp=go-ribbonvalley |
 | `rose` | роза «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rose |
 | `rosedome` | роза под куполом «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rosedome |
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |

@@ -146,7 +146,7 @@ function orb(m, c, R, hue, tone = 1.1) {
   m.still(() => m.as(4, () => { const S = onBall(c, R); m.sheet(16, 10, (u, v) => { const a = mix(-.95, -.6, u) - .1 * sin(u * PI), b = mix(.12, .8, u), w = .085 * pow(sin(PI * mix(.04, .96, u)), .6); return S(a + (v - .5) * 2 * w, b, .012); }, 2.7); stroke(m, u => S(mix(.75, 1.25, u), mix(-.75, -.2, u), .012), R * .018, 1.7, 30); }));
 }
 function cap(m, c, R, up = .5) { m.as(2, () => { const y = c[1] + R * .97, r = R * .2; m.sheet(6, 60, (u, v) => { const a = v * TAU, q = [[0, .2], [.9, .2], [1, .15], [1.06, -.06], [1.12, -.1], [1, -.12], [.9, -.12]][Math.round(u * 6)]; const w = 1 + .05 * cos(a * 14); return [c[0] + r * q[0] * w * cos(a), y + R * q[1], c[2] + r * q[0] * w * sin(a)]; }, (u, v) => 1.2 + .8 * pow(abs(sin(v * TAU * 7)), 3)); m.tube(u => { const a = u * TAU; return [c[0] + R * .1 * sin(a), y + R * .3 - R * .1 * cos(a), c[2]]; }, R * .022, 2.2, 30, 8); if (up) m.tube(u => [c[0], y + R * .4 + up * u, c[2]], .007, 1.6, 10, 5); }); }
-function bow(m, c, s) { m.pop(c, .45, () => m.as(3, () => {
+function bow(m, c, s, hue = 3) { m.pop(c, .45, () => m.as(hue, () => {
   const fold = (u, v) => mix(.75, 1.15, u) + .9 * pow(abs(sin(v * PI * 3 + .4)), 10) * (1 - .55 * u) + 1.0 * step(.9, 1, abs(v * 2 - 1));
   for (const k of [-1, 1]) m.sheet(34, 14, (u, v) => { v = v * 2 - 1; const cut = u > .97 ? -.1 * (1 - abs(v)) : 0, x = k * (.12 + .5 * u + .06 * sin(u * 7)), y = -.08 - 1.05 * u + cut * -1.6, w = .1 + .1 * u; return [c[0] + s * (x + v * w * .85), c[1] + s * (y + k * v * w * .4), c[2] + s * (.04 * sin(u * 8 + v) - .06)]; }, fold);
   for (const k of [-1, 1]) { const f = (z, q) => (u, v) => { v = v * 2 - 1; const h = q * (.07 + .33 * pow(sin(PI * mix(.02, .8, u)), 1.1)) * (1 - .15 * u); return [c[0] + s * k * (.05 + .72 * u * (1 - .1 * v * v)), c[1] + s * (.16 * sin(u * 2.4) + v * h), c[2] + s * (z * sqrt(max(0, 1 - v * v)) * sin(PI * mix(.08, .97, u)))]; }; m.sheet(30, 26, f(.24, 1), fold);
@@ -186,6 +186,46 @@ function floret(m, hub, dir, size, k) {
   m.d = d0;
 }
 
+// ---------- lily of the valley ----------
+// A bell hangs from its top point: a round cup with six teeth that roll outwards
+function bell(m, top, down, s, roll, nu = 26, nv = 72) {
+  const Q = m.q, S0 = s * mix(.6, 1, Q), at = frame(top, down, roll), d0 = m.d;
+  const open = u => 1.54 - .80 * step(0, .30, u) - .90 * step(.26, .60, u) + 1.70 * step(.62, 1, u), shut = u => 1.5 - 1.5 * step(0, .4, u) - 1.25 * step(.5, 1, u);
+  const S = spine(u => mix(shut(u), open(u), Q), 1.06 * S0, .012 * s, 0, 60);
+  m.sheet(nu, nv, (u, v) => { const a = v * TAU, tooth = .5 + .5 * cos(a * 6), e = u * mix(1, mix(.72, 1, pow(tooth, .36)), step(.2, 1, Q)), [r, z] = S(e), q = r * (1 + .055 * Q * cos(a * 6) * step(.15, .6, u)); return at([q * cos(a), q * sin(a), z]); },
+    (u, v) => { const c = .5 + .5 * cos(v * TAU * 6), seam = pow(1 - c, 5) * step(.35, .8, u); return mix(mix(1.35, 2.0, step(0, .3, u)), 2.5, step(.74, .95, u) * .9) - 1.05 * seam; });
+  m.d = d0 + .1; m.as(2, () => { for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + .3, f = u => at([cos(a) * .12 * s, sin(a) * .12 * s, mix(.3, .62, u) * S0]); m.tube(f, .028 * s, 1.4, 5, 5); } }); m.d = d0;
+}
+// One stem with bells. B: place on the stem, side, how far, size, towards the viewer
+function sprig(m, stem, B, o = {}) {
+  const Q = m.q, k = o.size ?? 1, d0 = m.d, g = mix(.55, 1, Q);
+  m.as(3, () => m.tube(stem, u => mix(o.thick ?? .036, .017 * k, u), .95, o.nu ? 36 : 60, o.nu ? 6 : 8));
+  B.forEach(([at, side, far, s, z], i) => {
+    const p = stem(at), last = i === B.length - 1, e = add(p, [side * far * g, (.02 - .05 * last) * g * k, z * g]), down = norm([side * mix(.5, .10, Q), -1, mix(.1, .16, Q)]), rise = mix(.34, .21, at) * g * k; m.d = d0 + (o.late ?? .62) * i / (B.length - 1);
+    m.as(3, () => { m.tube(bez(p, add(p, [side * far * .35, rise, z * .35]), add(e, [-side * .01, rise * .95, 0]), e), .0135 * mix(.8, 1, k), 1.05, 22, 6); m.tube(u => add(p, [side * .10 * k * u, (.055 * u - .05 * u * u) * k, .05 * k * u]), u => .022 * k * (1 - u) + .002, 1.3, 8, 6); });
+    bell(m, e, down, s, i * .37 + (o.turn ?? 0), o.nu, o.nv);
+  });
+  m.d = d0;
+}
+function valley(m) {
+  sprig(m, bez([.34, -1.66, .05], [.30, -.70, .05], [.34, .95, .05], [-.44, 1.40, .12]), [[.19, -1, .42, .62, .26], [.34, 1, .40, .59, .18], [.46, -1, .50, .57, .28], [.60, 1, .42, .54, .20], [.715, -1, .47, .50, .24], [.85, 1, .40, .45, .16], [1, -1, .12, .41, .16]], { thick: .042 });
+}
+// A small bunch: five stems lean apart over a bow
+function valleybunch(m) {
+  // tip, two middle points, bells, delay. The outer stems bend over and hang down
+  // tip, two middle points, bells, delay. The outer stems bend over and hang down
+  const knot = [0, -.84, 0], S = [
+    [[-.14, 1.46, -.1], [.02, 0, -.1], [.22, 1.05, -.12], [[.56, 1, .22, .46, .10], [.76, -1, .26, .42, .16], [1, 1, .16, .36, .16]], 0],
+    [[-.78, .92, .0], [-.10, 0, 0], [-.26, .90, 0], [[.62, -1, .06, .46, .26], [1, -1, .06, .38, .14]], .12],
+    [[.84, .86, .0], [.10, 0, 0], [.32, .86, 0], [[.62, 1, .22, .44, .22], [1, 1, .05, .38, .14]], .18],
+    [[-.84, .10, .2], [-.16, -.3, .1], [-.44, .36, .2], [[.55, -1, .04, .46, .32], [1, -1, .07, .39, .16]], .24],
+    [[.72, .02, .2], [.16, -.3, .1], [.44, .30, .2], [[.55, 1, .03, .46, .32], [1, 1, .07, .39, .16]], .3]];
+  S.forEach(([tip, a, b, bells, late], i) => { m.d = late; const from = add(knot, [tip[0] * .08, 0, tip[2] * .3]); sprig(m, bez(from, a, b, tip), bells, { size: .7, thick: .030, late: .4, turn: i, nu: 16, nv: 36 }); });
+  m.d = 0;
+  for (const x of [-.24, -.13, -.03, .08, .18, .27]) m.as(3, () => m.tube(u => add(knot, [x * u * 1.1, -.72 * u, .05 * cos(x * 20)]), .023, .95, 10, 7));
+  bow(m, add(knot, [0, 0, .15]), .56, 4);
+}
+
 // ---------- the shapes ----------
 const build = f => () => { const out = [0, .5, 1].map(q => { seed = 7; const m = new Mesh(q); f(m); return m; }); if (out.some(m => m.v.length !== out[2].v.length)) throw new Error("the three states differ"); return { shut: out[0].v, half: out[1].v, open: out[2].v, i: out[2].i }; };
 return {
@@ -211,6 +251,10 @@ return {
   for (const s of [-1, 1]) { const f = petal({ phi: s > 0 ? .3 : PI + .3, len: .3, width: .05, r0: .02, z0: 0, th: u => .7 + 1.5 * u * m.q, cup: .4, wave: 0 }), at = frame(add(hub, [0, -.02, 0]), [0, 1, 0]); m.as(1, () => m.sheet(18, 6, (u, v) => at(f(u, v * 2 - 1)), .8)); }
   const N = 7; for (let i = 0; i < N; i++) { const a = i * TAU / N + .22, e = [.16, .5, .24, .56, .12, .44, .34][i]; m.d = [.3, .1, .42, .2, .5, 0, .36][i]; floret(m, hub, [cos(a) * cos(e), sin(e), sin(a) * cos(e)], .66 * [1, .95, 1, .92, 1, .96, 1][i], i); }
   m.d = .25; floret(m, hub, norm([.12, 1, .35]), .52, 9); m.d = 0; }) },
+  // lily of the valley: bells on a bent stem open from below. Hue 3 is its stem, hue 4 the bow
+  valley: { family: "valley", tall: 1.58, letter: [3.0, 4.6], sway: .34, turn: .6, pitch: .03, white: .15, body: .5, bloom: [1.3, 7.6], build: build(valley) },
+  // five stems of it tied with a bow
+  valleybunch: { family: "valley", tall: 1.55, scale: .96, letter: [2.9, 4.45], sway: .36, turn: .6, pitch: .03, white: .15, body: .5, bloom: [1.3, 7.2], build: build(valleybunch) },
   // the classic long rose
   rose: { family: "rose", tall: 1.6, letter: [2.1, 3.2], sway: .5, turn: .7, build: build(m => {
     const c = [0, .66, -.1], d = norm([.05, .62, .8]), stem = bez([-.12, -1.65, 0], [.16, -.9, 0], [-.12, -.1, -.1], add(c, d, .02)), g = mix(.55, 1, m.q); stalk(m, stem, .03, 50); const at = frame(c, d, .3, 1.42); rose(m, at, { n: 24, open: .78 }); sepals(m, at, .03, .5);

@@ -47,6 +47,21 @@ def lily(screen, at, t):
     for i in range(6):
         screen.sheet(petal, i, opened, at=at, part="petal")
         screen.tube(stamen, i, opened, at=at, part="stamen")`;
+const bell = `def bell(u, v, opened):
+    angle = v * math.tau
+    tooth = 0.5 + 0.5 * math.cos(6 * angle)     # six teeth on the edge
+    lean = mix(1.5 - 2.7 * u, 1.5 - 1.7 * u, opened)
+    roll = 1.7 * opened * tooth * ease((u - 0.62) / 0.38)
+    return turn(angle, 0, math.sin(lean + roll) * u, -u)
+
+def sprig(screen, stem, count, t):
+    screen.tube(stem, part="stem")
+    for i in range(count):
+        at = stem(0.2 + 0.8 * i / (count - 1))
+        side = 1 if i % 2 else -1
+        opened = ease((t - 1.3 - 0.5 * i) / 3)   # from below, one by one
+        screen.tube(arch, at, side, part="stem")
+        screen.sheet(bell, opened, at=arch(1, at, side), part="petal")`;
 const rose = `def petal(i, u, v, opened):
     k = i / PETALS
     lean = mix(-0.08, 1.12, k ** 1.25) * opened
@@ -146,6 +161,10 @@ def main():
 
 if __name__ == "__main__":
     main()` },
+  valley: { title: "для тебя", word: "мой ландыш", move: { breath: 1 }, code: code("turn, palette", bell, `    sprig(screen, STEM, 7, t)`, "spring") },
+  valleybunch: { title: "для тебя", word: "самой нежной", move: { breath: 1 }, code: code("turn, palette", bell, `    for i, stem in enumerate(BUNCH):
+        sprig(screen, stem, 3 if i == 0 else 2, t - 0.3 * i)
+    screen.bow(KNOT, size=0.56, part="bow")`, "you.smile") },
   rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
     for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
         leaf(screen, stem, k, side)
