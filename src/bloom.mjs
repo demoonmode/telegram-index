@@ -165,6 +165,28 @@ if __name__ == "__main__":
   valleybunch: { title: "для тебя", word: "самой нежной", move: { breath: 1 }, code: code("turn, palette", bell, `    for i, stem in enumerate(BUNCH):
         sprig(screen, stem, 3 if i == 0 else 2, t - 0.3 * i)
     screen.bow(KNOT, size=0.56, part="bow")`, "you.smile") },
+  crocus: { title: "для тебя", word: "моя весна", move: { breath: 1 }, code: code("turn, palette", `def petal(i, u, v, opened):
+    angle = i * math.tau / 6
+    wide = 0.27 * math.sin(math.pi * u ** 0.9)
+    lean = mix(0.1, 0.36 + 0.5 * max(0, u - 0.46), opened)
+    cup = mix(1.05, 0.62, opened) * v * v * wide    # petals make a goblet
+    return turn(angle, wide * v, math.sin(lean) * u - cup, u)
+
+def stamen(i, u, opened):
+    lean = 0.15 * u * u * opened
+    return turn(i * math.tau / 3, 0, lean, 0.12 + 0.5 * u)
+
+def crocus(screen, foot, top, t):
+    grown = ease((t - 1.2) / 7)                     # out of the snow
+    head = mix(foot, top, 0.3 + 0.7 * grown)
+    screen.tube(line, foot, head, part="stem")
+    for i in range(6):
+        screen.sheet(petal, i, grown, at=head, part="petal")
+    for i in range(3):
+        screen.tube(stamen, i, grown, at=head, part="stamen")`, `    screen.sheet(snow, part="snow")
+    for i, (foot, top) in enumerate(FLOWERS):
+        crocus(screen, foot, top, t - 0.5 * i)
+    screen.comb(grass, part="leaf")`, "spring") },
   rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
     for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
         leaf(screen, stem, k, side)

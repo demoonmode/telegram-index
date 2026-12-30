@@ -226,6 +226,42 @@ function valleybunch(m) {
   bow(m, add(knot, [0, 0, .15]), .56, 4);
 }
 
+// ---------- crocuses ----------
+// One flower: three outer and three inner petals make a goblet, orange stamens inside. o.open: how far it opens, 0..1
+function crocus(m, foot, top, dir, size, o = {}) {
+  const Q = m.q, up = mix(.30, 1, Q), head = [mix(foot[0], top[0], up), mix(foot[1], top[1], up), mix(foot[2], top[2], up)], D = norm(lerp3([dir[0] * .4, 1, dir[2] * .3], dir, Q)), s = size * mix(.42, 1, Q), at = frame(head, D, o.roll ?? 0, s), d0 = m.d, full = (o.open ?? 1) * Q;
+  // the pale tube the flower stands on
+  m.as(3, () => m.tube(bez(foot, lerp3(foot, head, .4), add(head, D, -.34 * s), add(head, D, .05 * s)), u => size * mix(.036, .085, pow(u, 6)) * mix(.7, 1, Q), u => mix(1.5, .95, u), 28, 8));
+  for (let i = 0; i < 6; i++) {
+    const inner = i % 2, phi = i * TAU / 6 + rr(-.05, .05), long = rr(.97, 1.04) * (inner ? .93 : 1), tip = rr(-.06, .1); m.d = d0 + (inner ? .10 : 0) + i * .01;
+    const shut = u => .62 - .62 * step(0, .30, u) - .34 * step(.45, 1, u), wide = u => 1.10 - .74 * step(0, .36, u) + (.52 + tip) * step(.46, 1, u);
+    const f = petal({ phi, len: long, width: (inner ? .235 : .27) * mix(.62, 1, Q), r0: .03, z0: inner ? .02 : 0, th: u => mix(shut(u), wide(u), full) - (inner ? .05 : 0) * full, cup: mix(1.05, .62, full), wave: .012 * Q, k: 9, groove: .035, w: u => .10 * (1 - u) + lanceo(u, .95, .66) });
+    m.sheet(34, 26, (u, v) => at(f(u, v * 2 - 1)), (u, v) => {
+      v = v * 2 - 1; const a = abs(v), vein = pow(abs(cos(v * 6.3)), 5) * step(.06, .2, u) * (1 - step(.62, .98, u + a * .25));   // dark lines run from the throat
+      let t = mix(.55, 1.45, step(.02, .34, u)); t = mix(t, 1.9, step(.6, .98, u) * .8); t *= 1 - (inner ? .5 : .66) * vein; return mix(t, 2.6, step(.80, .93, a) * step(.06, .25, u) * (inner ? .7 : 1)); });
+  }
+  m.d = d0 + .16; m.as(2, () => {
+    for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + .5, g = mix(.4, 1, full), f = u => at([cos(a) * (.03 + .15 * u * u * g), sin(a) * (.03 + .15 * u * u * g), .12 + .50 * u * mix(.6, 1, Q)]); m.tube(f, u => s * mix(.022, .062, pow(u, 3)), u => mix(1.3, 2.1, u), 20, 8);
+      const b = a + PI / 3, h = u => at([cos(b) * (.05 + .13 * u * g), sin(b) * (.05 + .13 * u * g), .16 + .32 * u * mix(.6, 1, Q)]); m.tube(h, u => s * .034 * pow(sin(PI * mix(.12, .94, u)), .6), 1.9, 14, 7); } });
+  m.d = d0;
+}
+// A narrow leaf with a light line in the middle; it stands up and bends to its side
+function grass(m, a, side, len, wide, z, late = 0) { const d0 = m.d; m.d = late; m.as(1, () => {
+  const Q = m.q, L = len * mix(.35, 1, Q), f = bez(a, add(a, [side * .05 * L, L * .5, z * .3]), add(a, [side * .22 * L, L * .95, z * .7]), add(a, [side * .62 * L, L * .98, z])), W = wide * mix(.6, 1, Q);
+  m.sheet(44, 10, (u, v) => { v = v * 2 - 1; const p = f(u), q = f(min(1, u + .01)), d = norm(sub(q, f(max(0, u - .01)))), s = norm(cross(d, [side * .25, 0, 1])), w = W * pow(1 - u * .999, .45) * (.75 + .25 * step(0, .3, u)); return add(add(p, s, v * w), [0, 0, 1], .5 * w * v * v); }, (u, v) => { v = abs(v * 2 - 1); return mix(mix(.62, 1.15, u), 2.0, exp(-v * v * 26)) + .35 * step(.8, 1, v); }); }); m.d = d0; }
+function crocuses(m) {
+  const g = -1.30;
+  // snow with a soft edge; the flowers have pushed through it
+  m.as(4, () => m.sheet(18, 72, (u, v) => { const a = v * TAU, r = u * (.92 + .05 * sin(a * 3 + 1) + .03 * sin(a * 7)); return [r * cos(a), g - .10 + .20 * sqrt(max(0, 1 - u * u)) + .022 * sin(a * 4 + u * 5) * u * (1 - u) * 4, r * sin(a) * .72]; }, u => mix(1.75, 1.2, u * u)));
+  for (const [x, z, r] of [[-.52, .30, .13], [.48, .34, .12], [.02, .46, .15], [-.16, .1, .12], [.70, .12, .08], [-.72, .16, .09]]) m.as(4, () => m.ball([x, g + .06, z], [r * 1.35, r * .62, r], 1.75, 10));
+  crocus(m, [.02, g, -.10], [-.02, .12, -.10], [.03, .92, .52], 1.24, { roll: .52 });
+  m.d = .14; crocus(m, [-.24, g, .20], [-.39, -.42, .30], [-.30, .85, .70], .80, { roll: .15 });
+  m.d = .24; crocus(m, [.28, g, .16], [.44, -.26, .22], [.32, .92, .52], .76, { roll: .7, open: .8 });
+  m.d = .34; crocus(m, [.10, g, .46], [.10, -.86, .56], [.05, 1, .22], .46, { roll: .5, open: .10 });
+  m.d = 0;
+  for (const [x, z, side, len, w, zz, l] of [[-.12, .02, -1, 1.02, .042, .10, .05], [.16, .0, 1, 1.10, .042, .08, .1], [-.36, .22, -1, .74, .038, .22, .15], [.42, .2, 1, .74, .038, .2, .2], [-.18, .30, -.6, .62, .036, .3, .25], [.06, .34, .35, .56, .036, .3, .3]]) grass(m, [x, g, z], side, len, w, zz, l);
+}
+
 // ---------- the shapes ----------
 const build = f => () => { const out = [0, .5, 1].map(q => { seed = 7; const m = new Mesh(q); f(m); return m; }); if (out.some(m => m.v.length !== out[2].v.length)) throw new Error("the three states differ"); return { shut: out[0].v, half: out[1].v, open: out[2].v, i: out[2].i }; };
 return {
@@ -255,6 +291,8 @@ return {
   valley: { family: "valley", tall: 1.58, letter: [3.0, 4.6], sway: .34, turn: .6, pitch: .03, white: .15, body: .5, bloom: [1.3, 7.6], build: build(valley) },
   // five stems of it tied with a bow
   valleybunch: { family: "valley", tall: 1.55, scale: .96, letter: [2.9, 4.45], sway: .36, turn: .6, pitch: .03, white: .15, body: .5, bloom: [1.3, 7.2], build: build(valleybunch) },
+  // crocuses push through the snow and open one after another. Hue 3 is the pale tube under a flower, hue 4 the snow
+  crocus: { family: "crocus", tall: 1.5, letter: [2.8, 4.3], sway: .30, turn: .55, pitch: .14, white: .8, body: .6, bloom: [1.2, 7.4], build: build(crocuses) },
   // the classic long rose
   rose: { family: "rose", tall: 1.6, letter: [2.1, 3.2], sway: .5, turn: .7, build: build(m => {
     const c = [0, .66, -.1], d = norm([.05, .62, .8]), stem = bez([-.12, -1.65, 0], [.16, -.9, 0], [-.12, -.1, -.1], add(c, d, .02)), g = mix(.55, 1, m.q); stalk(m, stem, .03, 50); const at = frame(c, d, .3, 1.42); rose(m, at, { n: 24, open: .78 }); sepals(m, at, .03, .5);
