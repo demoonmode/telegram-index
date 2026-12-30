@@ -34,6 +34,7 @@
 | `lilystem` | лилия с бутонами «самой нежной» | https://t.me/fundownbot/letter?startapp=go-lilystem |
 | `lily` | лилия «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-lily |
 | `lilybunch` | букет лилий «для тебя» | https://t.me/fundownbot/letter?startapp=go-lilybunch |
+| `higan` | красная паучья лилия, медленно распускается | https://t.me/fundownbot/letter?startapp=go-higan |
 | `rose` | роза «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rose |
 | `rosedome` | роза под куполом «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rosedome |
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |
@@ -53,7 +54,7 @@
 
 Скорость: `?speed=1.5` (от 0.5 до 3), в Telegram `go-bear-s150`. Порядок частей: `go-<папка>-clean-m1-s150-t<текст>`.
 
-Музыка: `?music=1`, `2` или от `4` до `36` (тридцать пять песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m36`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` и `cry` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
+Музыка: `?music=1`, `2` или от `4` до `37` (тридцать шесть песен), в Telegram `go-bear-m1`, `-m2`, от `-m4` до `-m37`. Тогда страница открывается с чёрного экрана с кнопкой, а фигура и песня начинаются после нажатия. У `bouquet` и `cry` музыка есть сразу, без неё `?music=0` или `go-bouquet-m0`. Экран и песня общие: `src/start.html`.
 
 Одно приложение открывает любую фигуру из `src`: `https://t.me/fundownbot/letter?startapp=go-pizza`, без кода `go-pizza-clean`. Так новой фигуре не нужно своё приложение в BotFather (он разрешает лишь несколько новых в сутки).
 

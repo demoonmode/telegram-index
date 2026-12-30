@@ -96,6 +96,56 @@ export default {
         screen.tube(stem, KNOT, at, part="stem")
         lily(screen, at, t - 0.4 * i)
     screen.bow(KNOT, size=0.5, part="bow")`, "you.smile") },
+  higan: { title: "для тебя", word: "токийский гуль", move: { breath: 1 }, code: `import math
+from screen import Screen, ease, mix, turn, palette
+
+WORD = %WORD%
+COLOR = palette(%COLOR%)
+LIGHT = (-0.60, 0.55, 0.58)
+FLOWERS = 8
+
+def petal(i, u, v, opened):
+    angle = i * math.tau / 6
+    wide = 0.09 * math.sin(math.pi * u ** 0.8)
+    roll = mix(-0.1, 0.8 + 2.6 * u ** 1.25, opened)
+    wave = 0.02 * math.sin(34 * u) * v ** 2
+    return turn(angle, wide * v, math.sin(roll) * u + wave, u)
+
+def stamen(i, u, opened):
+    lift = 0.7 * u ** 3 * opened
+    return turn(i * math.tau / 7, 0.4 * u * opened, lift, 1.6 * u)
+
+def flower(screen, k, t):
+    opened = ease((t - 1.5 - 0.4 * k) / 5)       # slowly, one by one
+    at = turn(k * math.tau / FLOWERS, 0.24 * opened, 0.12, 0)
+    for i in range(6):
+        screen.sheet(petal, i, opened, at=at, part="petal")
+    for i in range(7):
+        screen.tube(stamen, i, opened, at=at, part="stamen")
+
+def shade(p, light=LIGHT):
+    diffuse = max(0.0, dot(p.normal, light)) ** 1.3
+    shine = max(0.0, dot(p.normal, half(light, p))) ** 16
+    return 0.30 + 0.48 * diffuse + 0.30 * shine
+
+def render(screen, t):
+    screen.clear()
+    screen.tube(stem, part="stem")
+    for k in range(FLOWERS):
+        flower(screen, k, t)
+    for x, y, p in screen.cells():
+        ch = WORD[(x + y * 3) % len(WORD)]
+        screen.put(x, y, ch, COLOR[p.part](shade(p)))
+
+def main():
+    screen = Screen(title=%TITLE%)
+    while you.wait:
+        t = screen.time % 14.5
+        render(screen, t) if t < 11 else screen.burst()
+        screen.flip(fps=60)
+
+if __name__ == "__main__":
+    main()` },
   rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
     for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
         leaf(screen, stem, k, side)

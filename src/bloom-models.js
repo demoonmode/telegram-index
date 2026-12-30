@@ -163,6 +163,29 @@ function snowman(m, p, s) { m.pop(p, .6, () => { const at = (x, y, z) => [p[0] +
 function miniFir(m, c, at) { const S = new Mesh(m.q); trunk(S, -1.4, .95, .08); for (const b of boughs(S, { n: 62, y0: -.92, droop: .38, lift: .34 })) { firBough(S, b, 1.15, .42, .034); if (b.i % 4 === 1 && b.k < .85) hang(S, b, mix(.085, .055, b.k), 1.7); } lights(S, 34, 4, -.98, .9, .94, .032); S.pop([0, 1.22, .03], .9, () => S.group(4, () => S.star([0, 1.22, .03], .22, 2.8)));
   const base = m.v.length / 11; for (let i = 0; i < S.v.length; i++) { const k = i % 11; m.v.push(k < 3 ? S.v[i] * c + at[k] : S.v[i]); } for (const i of S.i) m.i.push(i + base); }
 
+// ---------- red spider lily (lycoris) ----------
+// One floret: six narrow wavy petals that roll back, six very long stamens and a pistil that arch up like spider legs.
+// o0, dir: where it sits and looks when open; the bud stands upright and close to the middle.
+function floret(m, hub, dir, size, k) {
+  const Q = m.q, up = norm([dir[0] * .5, 1, dir[2] * .5]), D = norm(lerp3(up, dir, Q)), o = add(hub, D, size * mix(.16, .24, Q)), L = size * mix(.62, 1, Q), at = frame(o, D, k * 1.3 + .3), d0 = m.d;
+  stalk(m, bez(hub, add(hub, up, size * .08), add(o, D, -size * .08), o), size * .036, 12, 7);
+  for (let i = 0; i < 6; i++) {
+    const inner = i % 2, phi = i * TAU / 6 + rr(-.1, .1), roll = rr(2.2, 3.0), long = rr(.93, 1.07), wob = rr(0, 6); m.d = d0 + i * .014;
+    const open = u => .32 + .5 * step(0, .3, u) + roll * pow(sat((u - .14) / .86), 1.45), shut = u => .3 - .42 * step(.05, .8, u);
+    const f = petal({ phi, len: L * 1.42 * long, width: L * mix(.05, inner ? .125 : .108, Q), r0: .02 * L, z0: 0, th: u => mix(shut(u), open(u), Q), cup: mix(.8, .5, Q), wave: 0, groove: .1 * L * .09 * Q, w: u => .12 + .88 * lanceo(u, .55, .6) });
+    m.sheet(64, 10, (u, v) => { v = v * 2 - 1; const p = f(u, v), w = Q * .034 * L * v * v * sin(u * 30 + wob + (v > 0 ? 0 : 2)) * step(.12, .4, u); return at([p[0] + w * cos(phi) * .6, p[1] + w * sin(phi) * .6, p[2] + w]); },
+      (u, v) => { v = abs(v * 2 - 1); let t = mix(.7, 1.45, step(.02, .4, u)); t = mix(t, 2.25, step(.5, .95, v)); return mix(t, .62, exp(-v * v * 26) * (1 - step(.75, 1, u))); });
+  }
+  // the stamens leave the flower along its axis, spread and bend up
+  for (let i = 0; i < 7; i++) {
+    const a = i * TAU / 7 + .4 + k, s = i === 6 ? 1.12 : rr(.92, 1.1), fan = rr(.26, .42) * Q, len = size * 1.5 * s * mix(.26, 1, Q), side = p => sub(at(p), at([0, 0, 0])), q = side([cos(a), sin(a), 0]), lift = [0, 1, 0]; m.d = d0 + .05 + i * .012;
+    const f = bez(o, add(o, D, len * .36), add(add(o, D, len * .78), q, len * fan * .8), add(add(add(o, D, len * .86), q, len * fan * 1.25), lift, len * .44 * Q));
+    m.tube(f, u => size * mix(.0145, .0105, u), u => mix(1.2, 1.9, u), 26, 5);
+    const e = f(1), t = norm(add(q, D, .4)); m.as(2, () => m.tube(u => add(e, t, (u - .5) * size * .115 * mix(.4, 1, Q)), u => size * .026 * sqrt(max(0, 1 - pow(u * 2 - 1, 2))) + .001, 2.1, 8, 6));
+  }
+  m.d = d0;
+}
+
 // ---------- the shapes ----------
 const build = f => () => { const out = [0, .5, 1].map(q => { seed = 7; const m = new Mesh(q); f(m); return m; }); if (out.some(m => m.v.length !== out[2].v.length)) throw new Error("the three states differ"); return { shut: out[0].v, half: out[1].v, open: out[2].v, i: out[2].i }; };
 return {
@@ -181,6 +204,13 @@ return {
     for (const x of [-.22, -.1, .02, .13, .24]) stalk(m, u => add(knot, [x * u, -.6 * u, .04 * cos(x * 20)]), .024, 8, 7);
     for (const [x, y, l] of [[-1, .35, .85], [1, .3, .9], [-.6, .9, .95], [.75, .85, 1.0], [-1, -.05, .6], [1, -.1, .6]]) leaf(m, add(knot, [x * .05, .12, -.1]), [x, y + .25, .2], l * g, .1 * g, [x * .1, -.25, 0]);
     bud(m, [-.72, .9, -.1], [-.5, 1, .1], .42); stalk(m, bez(knot, [-.2, -.3, -.3], [-.55, .4, -.2], [-.72, .9, -.1]), .017, 24, 6); bow(m, add(knot, [0, 0, .16]), .5); }) },
+  // a red spider lily: eight flowers on one stem open slowly, one after another
+  higan: { family: "higan", tall: 1.5, letter: [1.75, 2.7], sway: .55, turn: .55, pitch: .06, white: .05, scale: .95, bloom: [1.5, 9.8], build: build(m => {
+  const hub = [.02, .12, 0], stem = bez([-.14, -1.62, 0], [.1, -1.0, 0], [-.06, -.4, 0], hub); m.as(1, () => m.tube(stem, u => .036 + .012 * exp(-pow((u - 1) * 14, 2)), .95, 50, 9));
+  // two dry bracts under the flowers
+  for (const s of [-1, 1]) { const f = petal({ phi: s > 0 ? .3 : PI + .3, len: .3, width: .05, r0: .02, z0: 0, th: u => .7 + 1.5 * u * m.q, cup: .4, wave: 0 }), at = frame(add(hub, [0, -.02, 0]), [0, 1, 0]); m.as(1, () => m.sheet(18, 6, (u, v) => at(f(u, v * 2 - 1)), .8)); }
+  const N = 7; for (let i = 0; i < N; i++) { const a = i * TAU / N + .22, e = [.16, .5, .24, .56, .12, .44, .34][i]; m.d = [.3, .1, .42, .2, .5, 0, .36][i]; floret(m, hub, [cos(a) * cos(e), sin(e), sin(a) * cos(e)], .66 * [1, .95, 1, .92, 1, .96, 1][i], i); }
+  m.d = .25; floret(m, hub, norm([.12, 1, .35]), .52, 9); m.d = 0; }) },
   // the classic long rose
   rose: { family: "rose", tall: 1.6, letter: [2.1, 3.2], sway: .5, turn: .7, build: build(m => {
     const c = [0, .66, -.1], d = norm([.05, .62, .8]), stem = bez([-.12, -1.65, 0], [.16, -.9, 0], [-.12, -.1, -.1], add(c, d, .02)), g = mix(.55, 1, m.q); stalk(m, stem, .03, 50); const at = frame(c, d, .3, 1.42); rose(m, at, { n: 24, open: .78 }); sepals(m, at, .03, .5);
