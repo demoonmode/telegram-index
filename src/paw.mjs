@@ -11,39 +11,34 @@ void pose() {
   for (int i = 0; i < 4; i++) { R_[i] = i == 3 ? .152 : .165; BASE[i] = vec3(b[i], 0.); vec2 a = normalize(f[i]);
     END[i] = vec3(e[i], .04) + J * vec3(f[i].x * .17, -.050, .11); FWD[i] = normalize(vec3(a.x * (1. + .4 * J), a.y, .10 + .45 * J)); } }
 vec3 place(vec3 p) { p = (p + vec3(-.01, -.01, 0.)) * .90; p.y += .025 * J; return p; }
-float claw(vec3 p, int i) {                                         // long and thin, bent to the side like a hook
-  float k = .22 + .78 * J; vec3 f = FWD[i], a = END[i] + f * .135, b = a + (f + vec3(.02, .06, .0)) * .085 * k, c = b + (f * .70 + vec3(.36, .10, .30)) * .075 * k, d = c + vec3(.62, -.10, .50) * .060 * k;
-  return smin(smin(stick(p, a, b, .034, .028), stick(p, b, c, .028, .017), .012), stick(p, c, d, .017, .003), .008); }
-float bean(vec3 p, int i) {
-  vec3 f = FWD[i], z = normalize(vec3(0., 0., 1.) - f * f.z), x = cross(f, z), q = p - END[i] - z * (R_[i] - .045) + f * .025; vec3 l = vec3(dot(q, x), dot(q, f), dot(q, z));
+float claw(vec3 p, vec3 e, vec3 f) {                                // long and thin, bent to the side like a hook
+  float k = .22 + .78 * J; vec3 a = e + f * .135, b = a + (f + vec3(.10, .08, .06)) * .125 * k, c = b + (f * .45 + vec3(.52, .02, .42)) * .090 * k;
+  return smin(stick(p, a, b, .034, .022), stick(p, b, c, .022, .003), .014); }
+float bean(vec3 p, vec3 e, vec3 f, float r) {
+  vec3 z = normalize(vec3(0., 0., 1.) - f * f.z), x = cross(f, z), q = p - e - z * (r - .045) + f * .025, l = vec3(dot(q, x), dot(q, f), dot(q, z));
   l.x *= 1. + 1.1 * l.y; return ball(l, vec3(.086 + .010 * J, .130 - .012 * J, .066)); }
 float palm(vec3 p) {
   vec3 q = p - vec3(-.025, -.140, .205); q.xy *= rot(.10); q.xy /= vec2(1. + .10 * J, 1. - .05 * J); float x = abs(q.x);
   float d = smin(ball(q - vec3(0., .070, 0.), vec3(.175, .140, .105)), ball(vec3(x, q.yz) - vec3(.165, -.055, -.010), vec3(.125, .125, .095)), .09); d = smin(d, ball(q - vec3(0., -.075, .020), vec3(.130, .115, .100)), .07);
   vec3 h = (p - vec3(.0, -.13, .520 - .110 * J)) / vec3(1., 1.1, 1.); return -smin(-d, length(h) - .110, .12); }                       // it is pressed in the middle
-float pads(vec3 p) {
-  if (p.z < .02) return .10; float d = p.y < .26 ? palm(p) : 9.; if (p.y > .02) for (int i = 0; i < 4; i++) if (abs(p.x - END[i].x) < .26) d = min(d, bean(p, i));
-  return d > .06 ? min(d, .20) - .01 : d + .014 * (vn(lay(p) * vec2(40., 12.)) - .40); }
-vec2 map(vec3 p) {
+vec2 map(vec3 p) {                                                  // short on purpose: a phone has to compile it
   if (S < 0.) pose();
   p = place(p);
   float far = min(length(p - vec3(.03, .38, .08)) - .68, stick(p, vec3(-.22, -1.30, -.10), vec3(0., -.12, 0.), .36, .52)); if (far > .12) return vec2(far * 1.05, 1.);      // empty space costs nothing
-  float d = ball(p - vec3(-.02, -.10, -.02), vec3(.42, .38, .22)); d = smin(d, stick(p, vec3(-.05, -.30, -.03), vec3(-.22, -1.30, -.10), .300, .285), .16);
-  float t = 9., c = 9.; for (int i = 0; i < 4; i++) t = smin(t, stick(p, BASE[i], END[i], .165, R_[i]), .030);
-  if (p.y > .30 && t < .32) for (int i = 0; i < 4; i++) if (length(p - END[i] - FWD[i] * .22) < .40) c = min(c, claw(p, i)); else c = min(c, .16); else if (p.y > .05) c = max(t - .10, .06);
-  d = smin(d, t, .05);
-  if (d > .22) return vec2(min(d - .12, c) / .90, 1.);                   // the pads are never further from the fur
-  if (d < .06) { vec2 g = lay(p); float spike = vn(g * vec2(30., 6.)); d += .026 * (vn(g * vec2(52., 9.)) - .5) - .045 * smoothstep(.62, .95, spike) * smoothstep(.12, -.02, p.z); }     // tufts on the outline
-  vec2 r = near(vec2(d * .78, 1.), vec2(pads(p) * .8, 2.)); return near(r, vec2(c, 3.)) / vec2(.90, 1.); }
+  float d = ball(p - vec3(-.02, -.10, -.02), vec3(.42, .38, .22)), t = 9., c = 9., b = palm(p); d = smin(d, stick(p, vec3(-.05, -.30, -.03), vec3(-.22, -1.30, -.10), .300, .285), .16);
+  for (int i = 0; i < 4; i++) { vec3 e = END[i], f = FWD[i]; float r = R_[i]; t = smin(t, stick(p, BASE[i], e, .165, r), .030); c = min(c, claw(p, e, f)); b = min(b, bean(p, e, f, r)); }
+  vec2 g = lay(p); float n = vn(g * vec2(46., 9.));
+  d = smin(d, t, .05) + .036 * (n - .5) - .030 * smoothstep(.70, .95, n) * smoothstep(.12, -.02, p.z);                      // tufts on the outline
+  vec2 k = near(vec2(d * .78, 1.), vec2((b + .014 * (n - .40)) * .8, 2.)); return near(k, vec2(c, 3.)) / vec2(.90, 1.); }
 vec3 paint(float m, vec3 w) {
   vec3 p = place(w), N = NORMAL, L = normalize(vec3(-.45, .65, .62)); float l = max(dot(N, L), 0.), v = max(N.z, 0.), side = 1. - v, fade = smoothstep(-1.00, -.60, p.y);
-  float deep = clamp(.15 + .85 * smoothstep(-.02, .10, map(w + N * .11).x), 0., 1.); vec2 g = lay(p);
+  vec2 g = lay(p);
   if (m < 1.5) {                                                    // ink: black, white hairs only where the light catches the edge
     float hair = vn(g * vec2(70., 7.)), thin = vn(g * vec2(130., 12.)), s = hair * .6 + thin * .4, edge = smoothstep(.22, .85, side);
     float ink = smoothstep(.66 - .46 * edge, .84 - .40 * edge, s) * (.26 + .74 * edge) * (.55 + .45 * smoothstep(-.8, .6, N.y - N.x * .5));
-    return fade * (vec3(.105, .105, .120) * (.6 + .8 * s) + vec3(.90, .92, .97) * ink * mix(deep, 1., edge)); }
+    return fade * (vec3(.105, .105, .120) * (.6 + .8 * s) + vec3(.90, .92, .97) * ink); }
   if (m < 2.5) { float hollow = smoothstep(.21, .06, length((p - vec3(.0, -.13, .25)).xy)) * J;
-    return fade * vec3(.98, .97, .96) * (.60 + .46 * l - .30 * hollow) * mix(1., .34, smoothstep(.50, .92, side)) * mix(1., deep, .45); }
+    return fade * vec3(.98, .97, .96) * (.60 + .46 * l - .30 * hollow) * mix(1., .34, smoothstep(.50, .92, side)); }
   return vec3(1., .99, .95) * (.78 + .36 * l) * mix(1., .55, smoothstep(.6, .95, side)); }`,
   code(`class Paw:
     fur, pads, claws = "black", "white", 4
