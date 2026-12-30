@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>дай лапку</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..42>][-s<speed, %>][-t<base64url of "title\nword">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","car","sedan","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","paw","lily","lilystem","lilybunch","higan","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && GO[1] !== "paw") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #title { position: fixed; top: calc(20px + var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)); left: 16px; right: 16px; text-align: center; pointer-events: none;
+    font: 300 16px/1.3 Inter, "SF Pro Display", Roboto, system-ui, sans-serif; letter-spacing: .03em; color: #e6e0e3; }
+  #caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 3px; vertical-align: -.16em; background: #e6e0e3; }
+  #panel { position: fixed; left: 10px; right: 10px; bottom: calc(6px + max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px))); max-width: 560px; margin: 0 auto;
+    height: 158px; border-radius: 13px; overflow: hidden; background: #0d0e13; border: 1px solid #1c1a22;
+    font: 9.2px/14.5px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace; transition: transform .45s, opacity .35s; }
+  #panel.hidden { transform: translateY(115%); opacity: 0; pointer-events: none; }
+  #bar { height: 34px; display: flex; align-items: center; gap: 5px; padding-left: 12px; color: #6d6c75; }
+  #bar i { width: 9px; height: 9px; border-radius: 50%; } #bar span { margin-left: 9px; }
+  #close { margin-left: auto; width: 44px; height: 34px; border: 0; background: none; color: #85878e; font-size: 19px; cursor: pointer; }
+  #view { height: 122px; overflow: hidden; border-top: 1px solid #16171d; }
+  #code { will-change: transform; } .ln { height: 14.5px; white-space: pre; color: #c6c8ce; } .ln.on { background: #171925; }
+  .ln b { display: inline-block; width: 17px; margin-right: 9px; text-align: right; font-weight: 400; color: #373a43; } .ln.on b { color: #a9abb5; }
+  .k { color: #dc5a94; } .f { color: #64a8e6; } .n { color: #dd9a4e; } .s { color: #93c47d; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><span id="typed"></span><i id="caret"></i></div>
+<div id="panel">
+  <div id="bar"><i style="background:#f0524f"></i><i style="background:#eda21f"></i><i style="background:#27b53c"></i>
+    <span>paw.py — main()</span><button id="close" aria-label="Скрыть код">×</button></div>
+  <div id="view"><div id="code"></div></div>
+</div>
+<style>
+#hint{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;transition:opacity .4s,visibility 0s .4s}
+#hint.off{opacity:0;visibility:hidden}
+#hint button{padding:17px 38px;border:1px solid #47474c;border-radius:14px;background:#2c2c30;color:#ececee;font:500 18px/1.2 Inter,"SF Pro Text",Roboto,system-ui,sans-serif;letter-spacing:.2px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,transform .15s}
+#hint button:hover{background:#35353a}
+#hint button:active{background:#3f3f45;transform:scale(.97)}
+#hint button:focus-visible{outline:2px solid #a0a0a8;outline-offset:4px}
+#hint[hidden]{display:none}
+</style>
+<div id="hint" hidden><button type="button">Нажми сюда</button></div>
+<script>
+// Inside Telegram the figure takes the whole screen (Bot API 8.0; older clients just keep their window).
+// Telegram then draws its own buttons over the page: inset() is the room they and the camera take at the top and at the bottom.
+const inset = side => { const t = window.Telegram && window.Telegram.WebApp, of = v => v && v[side] || 0; return t ? of(t.safeAreaInset) + of(t.contentSafeAreaInset) : 0; };
+function fullScreen(tg) {
+  for (const e of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) tg.onEvent(e, () => dispatchEvent(new Event('resize')));
+  tg.requestFullscreen();
+}
+// Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
+// A black screen with a button hides everything until it is pressed; then the figure and the song start together.
+// Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|[12][0-9]|3[0-9]|4[0-2])$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..42; 3 was taken away, its links stay silent
+if (MUSIC) document.getElementById('hint').hidden = false;
+// wait() tells the page to stand still, follow(clock) keeps the song with its rounds
+function startGate(name, loop, speed) {
+  const hint = document.getElementById('hint');
+  if (!MUSIC) { hint.hidden = true; return {running: true, song: null, wait: () => false, follow() {}}; }
+  const song = new Audio(`../bouquet/song${MUSIC > 1 ? MUSIC : ''}-${name ? 'to-name' : 'round'}.m4a`);
+  song.preload = 'auto';
+  let pressed = false, silent = false, warm = false, round = 0, now = 0;
+  const gate = {running: false, song,
+    wait() { if (gate.running) return false; const w = warm; warm = true; return w; },   // one frame is drawn in advance
+    follow(clock) {
+      now = clock % loop; const r = Math.floor(clock / loop);
+      if (loop / speed < 14.4) song.volume = Math.min(1, Math.max(0, (loop - now) / speed / 2.5));   // a fast round is shorter than the song
+      if (r !== round) { round = r; if (!silent) { song.currentTime = now / speed; song.play().catch(() => {}); } }   // every round starts with the song
+    }};
+  const run = () => { if (!gate.running) { gate.running = true; hint.classList.add('off'); } };
+  hint.querySelector('button').addEventListener('click', async () => {
+    if (pressed) return; pressed = true;
+    setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
+    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    run();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) song.pause(); else if (gate.running && !silent && !song.ended) song.play().catch(() => {});
+  });
+  return gate;
+}
+</script>
+<script>
+"use strict";
+// ---------- settings ----------
+const SHAPE = {"title":"дай лапку","word":"лапка","wind":[0.4,0.5],"burst":0,"sway":0.13,"turn":0.6,"soft":2,"heavy":true,"cell":[2.05,3.1],"calm":true};             // title, word, wind, burst, sway, turn
+const BREAK = 10.6;                  // when the shape falls apart, seconds from the start of a cycle
+const CELL = SHAPE.cell || [3.35, 5.06];   // letter size on a 360 px wide screen
+
+// No code window: ?clean in a browser, startapp=clean (or clean-<text>) in Telegram
+const START = GO ? (GO[2] ? "clean-" : "") + (GO[5] || "") : RAW;
+const CLEAN = /[?&]clean\b/.test(location.search) || /^clean(-|$)/.test(START);
+
+// Speed: 1 is usual. ?speed=1.5 in a browser, go-<name>-s150 in Telegram
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +new URLSearchParams(location.search).get("speed")) || 1));
+
+// The text can be replaced: ?t=...&w=... in a browser, startapp=<base64url of UTF-8> in Telegram.
+// Lines: the title, the word on the shape, the name the letters gather into (?n=...). A single line is both title and word.
+function ownText() {
+  try {
+    let t = new URLSearchParams(location.search).get("t"); const s = START.replace(/^clean-?/, "");
+    if (!t && s) t = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+    const lines = (t || "").split("\n"), q = new URLSearchParams(location.search), clean = (x, max) => Array.from((x || "").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+    return [clean(lines[0], 40), clean(q.get("w") ?? lines[1] ?? lines[0], 40), clean(q.get("n") ?? lines[2], 24)];
+  } catch (e) { return ["", "", ""]; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), TITLE = Array.from((OWN || SHAPE.title) + ":");
+const LOOP = NAME ? 20.6 : 15, NAME_BREAK = 17;   // seconds per cycle; when the name falls apart
+const SAYS = SHAPE.says && SHAPE.says.map(([at, till, text], i, all) => [at, till, OWN && i === all.length - 1 ? OWN : text]);   // lines that replace each other; the last one can be your own
+const WORD = Array.from((!SAYS && OWNWORD || SHAPE.word).toLowerCase() + " "), SIGNS = [".", ":", "*"];   // signs fill the spaces
+const GLYPHS = WORD.map(c => c === " " ? "*" : c).concat(SIGNS);
+document.title = OWN || SHAPE.title;
+
+// ---------- shaders ----------
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+const FULL = HEAD + `out vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+// The 3D shape: a ray for every quarter of a letter, about 30 000 rays a frame
+const SHAPE_FS = HEAD + `
+in vec2 uv; out vec4 o; uniform float T, grow; uniform vec2 turn; uniform vec2 span; uniform float soft; uniform sampler2D film;   // film: frames of a real thing, if the figure has them
+const float PI = 3.14159265;
+mat2 rot(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+float ball(vec3 p, vec3 r) { float k = length(p / r); return k * (k - 1.) / max(length(p / (r * r)), 1e-4); }
+float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+float stick(vec3 p, vec3 a, vec3 b, float ra, float rb) { vec3 q = p - a, d = b - a; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(ra, rb, h); }
+float ring(vec3 p, float R, float r) { return length(vec2(length(p.xz) - R, p.y)) - r; }
+vec2 near(vec2 a, vec2 b) { return a.x < b.x ? a : b; }
+vec3 NORMAL;                         // the way the surface looks, for paint()
+const float FIRST = 2.4, EVERY = 2.2;                              // the first squeeze and the time between them, seconds
+float S = -1., J; vec3 BASE[4], END[4], FWD[4]; float R_[4];
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
+vec2 lay(vec3 p) { vec2 q = p.xy - vec2(-.30, -2.0); return vec2(atan(q.x, q.y) * 2., length(q)); }                  // hairs run from the arm to the toes
+void pose() {
+  float u = T < FIRST ? 0. : mod(T - FIRST, EVERY); S = smoothstep(0., .42, u) * (1. - smoothstep(1.10, 1.55, u)); J = S + (u > 1.45 ? -.07 * exp(-(u - 1.45) * 6.) * sin((u - 1.45) * 14.) : 0.);
+  vec2 e[4] = vec2[4](vec2(-.360, .390), vec2(-.120, .540), vec2(.165, .500), vec2(.375, .300)), b[4] = vec2[4](vec2(-.215, .02), vec2(-.065, .10), vec2(.105, .07), vec2(.235, -.06)), f[4] = vec2[4](vec2(-.22, 1.), vec2(-.04, 1.), vec2(.14, 1.), vec2(.34, 1.));
+  for (int i = 0; i < 4; i++) { R_[i] = i == 3 ? .152 : .165; BASE[i] = vec3(b[i], 0.); vec2 a = normalize(f[i]);
+    END[i] = vec3(e[i], .04) + J * vec3(f[i].x * .17, -.050, .11); FWD[i] = normalize(vec3(a.x * (1. + .4 * J), a.y, .10 + .45 * J)); } }
+vec3 place(vec3 p) { p = (p + vec3(-.01, -.01, 0.)) * .90; p.y += .025 * J; return p; }
+float claw(vec3 p, int i) {                                         // long and thin, bent to the side like a hook
+  float k = .22 + .78 * J; vec3 f = FWD[i], a = END[i] + f * .135, b = a + (f + vec3(.02, .06, .0)) * .085 * k, c = b + (f * .70 + vec3(.36, .10, .30)) * .075 * k, d = c + vec3(.62, -.10, .50) * .060 * k;
+  return smin(smin(stick(p, a, b, .034, .028), stick(p, b, c, .028, .017), .012), stick(p, c, d, .017, .003), .008); }
+float bean(vec3 p, int i) {
+  vec3 f = FWD[i], z = normalize(vec3(0., 0., 1.) - f * f.z), x = cross(f, z), q = p - END[i] - z * (R_[i] - .045) + f * .025; vec3 l = vec3(dot(q, x), dot(q, f), dot(q, z));
+  l.x *= 1. + 1.1 * l.y; return ball(l, vec3(.086 + .010 * J, .130 - .012 * J, .066)); }
+float palm(vec3 p) {
+  vec3 q = p - vec3(-.025, -.140, .205); q.xy *= rot(.10); q.xy /= vec2(1. + .10 * J, 1. - .05 * J); float x = abs(q.x);
+  float d = smin(ball(q - vec3(0., .070, 0.), vec3(.175, .140, .105)), ball(vec3(x, q.yz) - vec3(.165, -.055, -.010), vec3(.125, .125, .095)), .09); d = smin(d, ball(q - vec3(0., -.075, .020), vec3(.130, .115, .100)), .07);
+  vec3 h = (p - vec3(.0, -.13, .520 - .110 * J)) / vec3(1., 1.1, 1.); return -smin(-d, length(h) - .110, .12); }                       // it is pressed in the middle
+float pads(vec3 p) { return min(palm(p), min(min(bean(p, 0), bean(p, 1)), min(bean(p, 2), bean(p, 3)))) + .014 * (vn(lay(p) * vec2(40., 12.)) - .40); }
+vec2 map(vec3 p) {
+  if (S < 0.) pose();
+  p = place(p);
+  float d = ball(p - vec3(-.02, -.10, -.02), vec3(.42, .38, .22)); d = smin(d, stick(p, vec3(-.05, -.30, -.03), vec3(-.22, -1.30, -.10), .300, .285), .16);
+  float t = 9., c = 9.; for (int i = 0; i < 4; i++) { t = smin(t, min(stick(p, BASE[i], END[i], .165, R_[i]), 9.), .030); c = min(c, claw(p, i)); }
+  d = smin(d, t, .05);
+  if (d < .10) { vec2 g = lay(p); float spike = vn(g * vec2(30., 6.)); d += .026 * (vn(g * vec2(52., 9.)) - .5) - .045 * smoothstep(.62, .95, spike) * smoothstep(.12, -.02, p.z); }     // tufts on the outline
+  vec2 r = near(vec2(d * .78, 1.), vec2(pads(p) * .8, 2.)); return near(r, vec2(c, 3.)) / vec2(.90, 1.); }
+vec3 paint(float m, vec3 w) {
+  vec3 p = place(w), N = NORMAL, L = normalize(vec3(-.45, .65, .62)); float l = max(dot(N, L), 0.), v = max(N.z, 0.), side = 1. - v, fade = smoothstep(-1.00, -.60, p.y);
+  float deep = clamp(.15 + .85 * smoothstep(-.02, .10, map(w + N * .11).x), 0., 1.); vec2 g = lay(p);
+  if (m < 1.5) {                                                    // ink: black, white hairs only where the light catches the edge
+    float hair = vn(g * vec2(70., 7.)), thin = vn(g * vec2(130., 12.)), s = hair * .6 + thin * .4, edge = smoothstep(.22, .85, side);
+    float ink = smoothstep(.66 - .46 * edge, .84 - .40 * edge, s) * (.26 + .74 * edge) * (.55 + .45 * smoothstep(-.8, .6, N.y - N.x * .5));
+    return fade * (vec3(.105, .105, .120) * (.6 + .8 * s) + vec3(.90, .92, .97) * ink * mix(deep, 1., edge)); }
+  if (m < 2.5) { float hollow = smoothstep(.21, .06, length((p - vec3(.0, -.13, .25)).xy)) * J;
+    return fade * vec3(.98, .97, .96) * (.60 + .46 * l - .30 * hollow) * mix(1., .34, smoothstep(.50, .92, side)) * mix(1., deep, .45); }
+  return vec3(1., .99, .95) * (.78 + .36 * l) * mix(1., .55, smoothstep(.6, .95, side)); }
+vec2 scene(vec3 p) { p.yz *= rot(turn.y); p.xz *= rot(turn.x); vec2 d = map(p / grow); return vec2(d.x * grow, d.y); }
+void main() {
+  vec3 ro = vec3(0., 0., 5.), rd = normalize(vec3((uv * 2. - 1.) * span, 0.) - ro); float t = 3.4; vec2 h = vec2(1., 0.); bool hit = false;
+  for (int i = 0; i < 64 && t < 6.6; i++) { h = scene(ro + rd * t); if (h.x < .003) { hit = true; break; } t += h.x * .8; }
+  if (!hit) { o = vec4(0.); return; }
+  vec3 p = ro + rd * t, n = vec3(0.);
+  for (int i = 0; i < 4; i++) { vec3 e = .5773 * (2. * vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.); n += e * scene(p + e * .006).x; }
+  n = NORMAL = normalize(n);
+  float ao = 1.; for (int i = 1; i < 4; i++) { float k = float(i) * .07; ao -= max(0., k - scene(p + n * k).x) * 2.2; }
+  vec3 q = p; q.yz *= rot(turn.y); q.xz *= rot(turn.x); vec3 base = paint(h.y, q / grow);
+  vec3 L = normalize(vec3(-.5, .65, .75)); float d = max(dot(n, L), 0.), s = pow(max(dot(reflect(-L, n), -rd), 0.), 22.), rim = pow(1. - max(dot(n, -rd), 0.), 2.);
+  vec3 c = base * (.13 + .95 * d + .22 * rim) * clamp(ao, .12, 1.) + vec3(1., .95, .96) * s * .75;
+  if (soft > .5) {                   // quiet look: flat relief, dark edges, pale patches, no shine
+    float v = max(dot(n, -rd), 0.), k = hash(floor(gl_FragCoord.xy / 2.));
+    c = base * (.24 + .92 * d) * (.88 + .24 * k);
+    c = mix(c, mix(base, vec3(1., .96, .98), .62), smoothstep(.8, .95, d) * .8) * (.5 + .5 * smoothstep(.1, .6, v)) * clamp(ao, .3, 1.);
+  }
+  if (soft > 1.5) c = base * clamp(ao, .72, 1.);      // drawn like a sticker: paint() has its own light
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+// Letters: each one takes its color from the shape and can fly away
+const LETTER_VS = HEAD + `
+uniform sampler2D tex; uniform int level; uniform ivec2 grid; uniform vec2 cell, origin, res, center, wind, wavePos; uniform float R, age, T, burst, waveAge; uniform int word; uniform float sign_[64];
+out vec2 uv; out vec3 tint; out float dotty; flat out float glyph; out float alpha;
+uniform highp usampler2D goal; uniform float named, nameAge;   // where a letter goes when the name is gathered
+void main() {
+  int layer = gl_InstanceID / (grid.x * grid.y), id = gl_InstanceID % (grid.x * grid.y); ivec2 g = ivec2(id % grid.x, id / grid.x); vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), G = vec2(g);
+  vec4 c = texelFetch(tex, ivec2(g.x, grid.y - 1 - g.y), level);
+  gl_Position = vec4(2., 2., 0., 1.); uv = q; dotty = 0.; alpha = 1.; glyph = 0.; tint = vec3(0.);
+  uvec4 to = named > .5 ? texelFetch(goal, ivec2(g.x, g.y + layer * grid.y), 0) : uvec4(0u); bool chosen = to.a > 0u;
+  if (chosen ? c.a < .02 && age <= 0. : c.a < .45 || layer > 0) return;
+  c.rgb /= max(c.a, .05); float lum = max(c.r, max(c.g, c.b)); int w = (g.x + g.y * 3) % word;
+  glyph = sign_[w] > .5 ? float(word) + (lum < .25 ? 0. : lum < .6 ? 1. : 2.) : float(w);
+  vec2 pos = origin + (G + .5) * cell, off = vec2(0.); float a1 = hash(G), a2 = hash(G + 17.3), a3 = hash(G + 41.7), size = 1., boost = 1., old = age;
+  if (chosen) {                                 // fly to a place in the name, then fall apart from there
+    vec2 at = origin + (vec2(to.xy) + .5) * cell; float e = clamp((age - a1 * .7) / (1.7 + a2 * .8), 0., 1.), arc = sin(e * 3.1416); e = e * e * (3. - 2. * e);
+    pos = mix(pos, at, e) + R * arc * (wind * .16 + vec2(sin(a3 * 6.3 + age * 1.7), cos(a3 * 6.3 + age * 1.3)) * (.08 + .16 * a2));
+    if (e > .5) { ivec2 n = ivec2(to.xy); w = (n.x + n.y * 3) % word; glyph = sign_[w] > .5 ? float(word) + 2. : float(w); }
+    c.rgb = mix(c.rgb, mix(c.rgb / max(lum, .05), vec3(1.), .3) * .92, e); dotty = smoothstep(.15, .6, arc) * .85; size = mix(1., .55 + .45 * a3, dotty); boost += dotty * .5;
+    old = nameAge;
+  }
+  vec2 dw = pos - wavePos; float ring = exp(-pow((length(dw) / R - waveAge * 1.9) * 7., 2.)) * exp(-waveAge * 1.7);   // after a tap
+  off += dw / (length(dw) + 1.) * ring * R * .18; boost += ring;
+  if (old > 0.) {
+    vec2 out_ = (pos - center) / R; vec2 dir = length(wind) > .01 ? normalize(wind) : vec2(0.);
+    float delay = clamp(.5 - dot(out_, dir) * .6, 0., 1.) * (burst > .5 ? .15 : .9) + a1 * .25, a = old - delay;
+    if (a > 0.) {
+      float life = 1.2 + a2 * 1.3, f = 1. - a / life; if (f <= 0.) return;
+      off += R * (wind * (.12 + a2 * .5) * a * a + burst * out_ * (.5 + a2) * (1. - exp(-a * 2.2)) + vec2(sin(a * 3.4 + a3 * 6.3), cos(a * 2.7 + a3 * 6.3) - cos(a3 * 6.3)) * .06 * a);
+      dotty = smoothstep(.4, 1.3, a) * .85; size = mix(1., mix(.4, 1., a3 * a3), dotty); alpha = pow(f, 1.3);
+      boost += dotty * (.4 + pow(.5 + .5 * sin(T * (7. + a1 * 9.) + a3 * 6.3), 4.));
+    }
+  }
+  vec2 p = pos + off + (q - .5) * mix(cell, vec2(cell.y), dotty) * size;
+  gl_Position = vec4(p.x / res.x * 2. - 1., 1. - p.y / res.y * 2., 0., 1.); tint = pow(c.rgb, vec3(.85)) * boost * 1.12;
+}`;
+const LETTER_FS = HEAD + `
+in vec2 uv; in vec3 tint; in float dotty, alpha; flat in float glyph; uniform sampler2D atlas; uniform float glyphs, back; out vec4 o;
+void main() { float m = max(texture(atlas, vec2((glyph + clamp(uv.x, .003, .997)) / glyphs, uv.y)).a, back); float a = mix(m, smoothstep(1., .2, length(uv * 2. - 1.)), dotty) * alpha; o = vec4(tint * a, a); }`;
+// Soft light: a small blurred picture of the shape
+const BLUR_FS = HEAD + `
+in vec2 uv; uniform sampler2D tex; uniform vec2 px; out vec4 o;
+void main() { vec3 c = vec3(0.); float n = 0.;
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 d = vec2(x, y); float w = exp(-dot(d, d) * .3); c += w * (textureLod(tex, uv + d * px * 5., 2.6).rgb * .55 + textureLod(tex, uv + d * px * 16., 4.2).rgb * .45); n += w; }
+  vec2 e = smoothstep(0., .1, uv) * smoothstep(0., .1, 1. - uv); o = vec4(c / n * e.x * e.y, 1.); }`;
+const GLOW_FS = HEAD + `
+in vec2 uv; uniform sampler2D tex; uniform vec4 area; uniform float power, T; out vec4 o;
+void main() { vec2 q = (uv - area.xy) / area.zw; vec3 c = all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.))) ? texture(tex, q).rgb * power : vec3(0.);
+  o = vec4(max(c + (c.r + c.g + c.b > .002 ? (hash(gl_FragCoord.xy + fract(T)) - .5) / 170. : 0.), 0.), 1.); }`;
+
+// ---------- WebGL ----------
+const $ = id => document.getElementById(id), canvas = $("c"), panel = $("panel");
+const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
+if (!gl) { $("typed").textContent = "Обнови Telegram, чтобы это увидеть"; throw new Error("WebGL2 is not available"); }
+canvas.addEventListener("webglcontextlost", e => e.preventDefault());
+canvas.addEventListener("webglcontextrestored", () => location.reload());
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return { p, u };
+}
+const P = { shape: program(FULL, SHAPE_FS), letter: program(LETTER_VS, LETTER_FS), blur: program(FULL, BLUR_FS), glow: program(FULL, GLOW_FS) };
+gl.bindVertexArray(gl.createVertexArray());
+function target(w, h, mip) {
+  const tex = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texStorage2D(gl.TEXTURE_2D, mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl.RGBA8, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return { w, h, tex, fb };
+}
+function use(prog, dst, values, tex) {
+  gl.useProgram(prog.p); gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, dst ? dst.w : canvas.width, dst ? dst.h : canvas.height);
+  if (tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); }
+  for (const n in values) { const v = values[n], at = prog.u[n]; if (at) Array.isArray(v) ? gl[`uniform${v.length}f`](at, ...v) : gl.uniform1f(at, v); }
+}
+
+// ---------- layout ----------
+let goal = null, places = [], tied = -1, maxDpr = 3, rays = SHAPE.heavy && matchMedia("(pointer: coarse)").matches ? 1 : 2, D = 1, cols, rows, cw, ch, x0, y0, cx, cy, R, shape, blur, atlas;
+function layout() {
+  const W = innerWidth, H = innerHeight; if (!W || !H) return;
+  D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+  const top = 56 + inset("top"), free = H - inset("bottom") - top - (panel.classList.contains("hidden") ? 16 : 172), size = Math.max(120, Math.min(W * 1.0, free, 760)), k = size / 360;
+  cw = Math.max(2, Math.round(CELL[0] * k * D)); ch = Math.max(3, Math.round(CELL[1] * k * D));   // whole pixels keep the text sharp
+  cols = Math.floor(size * D / cw); rows = Math.floor(size * D / ch); cx = W * D / 2; cy = (top + free / 2) * D; R = size * D / 2;
+  x0 = Math.round(cx - cols * cw / 2); y0 = Math.round(cy - rows * ch / 2);
+  for (const t of [shape, blur]) if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+  shape = target(cols * rays, rows * rays, true); blur = target(128, 128, false);
+  const c = document.createElement("canvas"), a = c.getContext("2d"); c.width = cw * GLYPHS.length; c.height = ch;
+  a.font = `700 ${ch * 1.08}px "JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", Consolas, monospace`; a.textAlign = "center"; a.fillStyle = "#fff";
+  GLYPHS.forEach((g, i) => { a.save(); a.beginPath(); a.rect(i * cw, 0, cw, ch); a.clip(); a.translate((i + .5) * cw, ch * (g === "*" ? .92 : .8)); a.scale(Math.min(1, cw / (a.measureText(g).width || 1)), 1); a.fillText(g, 0, 0); a.restore(); });
+  if (atlas) gl.deleteTexture(atlas); atlas = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlas);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.LINEAR);
+  for (const n of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, n, gl.CLAMP_TO_EDGE);
+  tied = -1; if (NAME) places = nameCells(); gl.useProgram(P.letter.p); gl.uniform1i(P.letter.u.goal, 2); gl.uniform1i(P.letter.u.atlas, 1); gl.uniform1i(P.letter.u.level, rays - 1); gl.uniform2i(P.letter.u.grid, cols, rows); gl.uniform1i(P.letter.u.word, WORD.length);
+  gl.uniform1fv(P.letter.u.sign_, Float32Array.from({ length: 64 }, (_, i) => WORD[i] === " " ? 1 : 0));
+}
+
+// ---------- the name ----------
+// Cells of the letter grid covered by the name, written as large as it fits, in one or two lines
+function nameCells() {
+  const c = document.createElement("canvas"), a = c.getContext("2d", { willReadFrequently: true }), k = 4, w = cols * k, h = Math.round(rows * k * ch / cw); c.width = w; c.height = h;
+  const words = NAME.split(" "); let best = [NAME], font = 0;
+  const fit = lines => { a.font = '900 100px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif'; return Math.min(w * .96 / Math.max(...lines.map(l => a.measureText(l).width)) * 100, h * .42, h * .8 / lines.length); };
+  for (let i = words.length; i > 0; i--) { const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")].filter(Boolean), f = fit(lines); if (f > font * 1.15) { font = f; best = lines; } }
+  a.font = `900 ${font}px Inter, "SF Pro Display", Roboto, "Segoe UI", Arial, sans-serif`; a.textAlign = "center"; a.textBaseline = "middle";
+  best.forEach((l, i) => a.fillText(l, w / 2, h / 2 + (i - (best.length - 1) / 2) * font * 1.02));
+  const d = a.getImageData(0, 0, w, h).data, cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let sum = 0, n = 0; for (let v = Math.floor(y * h / rows); v < Math.floor((y + 1) * h / rows); v++) for (let u = x * k; u < (x + 1) * k; u++) { sum += d[(v * w + u) * 4 + 3]; n++; }
+    if (sum > n * 115) cells.push([x, y]);
+  }
+  return cells;
+}
+// Give every cell of the name a letter of the shape; called once per cycle, when the shape falls apart
+function gather() {
+  const px = new Uint8Array(shape.w * shape.h * 4), from = [], to = places, map = new Uint8Array(cols * rows * 2 * 4), mixed = l => l.map(p => [p[0] + Math.random() * 6, p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.readPixels(0, 0, shape.w, shape.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = ((rows - 1 - y) * rays * shape.w + x * rays) * 4, j = i + (rays - 1) * shape.w * 4, k = rays * 4 - 1; if (px[i + 3] + px[i + k] + px[j + 3] + px[j + k] > 500) from.push([x, y]); }
+  const a = mixed(from), b = mixed(to);
+  if (a.length) b.forEach((p, i) => { const [x, y] = a[Math.floor((i + .5) * a.length / b.length)]; let at = (y * cols + x) * 4; if (map[at + 3]) at += cols * rows * 4; map.set([p[0], p[1], 0, 255], at); });
+  if (goal) gl.deleteTexture(goal); goal = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, goal); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8UI, cols, rows * 2, 0, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, map);
+  for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.NEAREST);
+}
+
+// ---------- touch: drag turns the shape, a tap sends a wave ----------
+if (CLEAN) { panel.classList.add("hidden"); panel.style.display = "none"; }
+const hand = { on: false, x: 0, y: 0, way: 0, spin: 0, speed: 0, tilt: 0 }, wave = { x: 0, y: 0, at: -99 };
+let clock = 0, tg = null;
+const gate = startGate(NAME, LOOP, SPEED);
+canvas.onpointerdown = e => { Object.assign(hand, { on: true, x: e.clientX, y: e.clientY, way: 0 }); try { canvas.setPointerCapture(e.pointerId); } catch (x) {} };
+canvas.onpointermove = e => {
+  if (!hand.on) return; const dx = (e.clientX - hand.x) * D / R, dy = (e.clientY - hand.y) * D / R;
+  hand.way += Math.abs(e.clientX - hand.x) + Math.abs(e.clientY - hand.y); hand.spin += dx * 1.4; hand.speed = hand.speed * .6 + dx * .4;
+  hand.tilt = Math.max(-.7, Math.min(.7, hand.tilt + dy)); hand.x = e.clientX; hand.y = e.clientY;
+};
+canvas.onpointerup = canvas.onpointercancel = e => {
+  if (!hand.on) return; hand.on = false; if (e.type !== "pointerup" || hand.way > 9) return;
+  if (!CLEAN && panel.classList.contains("hidden") && e.clientY > innerHeight - 90) { panel.classList.remove("hidden"); layout(); return; }
+  Object.assign(wave, { x: e.clientX * D, y: e.clientY * D, at: clock }); hand.speed = 0; try { tg.HapticFeedback.impactOccurred("light"); } catch (x) {}
+};
+$("close").onclick = () => { panel.classList.add("hidden"); layout(); };
+
+// ---------- code panel ----------
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const CODE = `from screen import Screen, ease
+
+WORD = %WORD%
+
+class Paw:
+    fur, pads, claws = "black", "white", 4
+
+    def squeeze(self, power):
+        self.pad.press(power)
+        for toe in self.toes:
+            toe.spread(power)
+            toe.claw.out(power)
+
+def scene(t):
+    paw = Paw()
+    paw.squeeze(ease((t - 2.4) % 2.2))   # punyu
+    return [paw]
+
+def render(screen, t):
+    for x, y, light in scene(t).project(screen):
+        ch = WORD[(x + y * 3) % len(WORD)]
+        screen.put(x, y, ch, soft(light))
+
+def main():
+    screen = Screen(title=%TITLE%)
+    while cat.allows():
+        t = screen.time % 15
+        render(screen, t) if t < 10.6 else screen.dissolve()
+        screen.flip(fps=60)
+
+if __name__ == "__main__":
+    main()`.replace("%TITLE%", () => JSON.stringify(TITLE.join(""))).replace("%WORD%", () => JSON.stringify(WORD.join(""))).split("\n");
+const RE = /("(?:[^"\\]|\\.)*")|(#.*)|\b(import|from|def|return|for|in|if|else|while|not|and|or|True|False|class)\b|([A-Za-z_]\w*)(?=\()|(\b\d*\.?\d+\b)/g;
+$("code").innerHTML = CODE.map((l, i) => { let o = "", at = 0; for (const m of l.matchAll(RE)) { o += esc(l.slice(at, m.index)) + `<span class="${m[1] || m[2] ? "s" : m[3] ? "k" : m[4] ? "f" : "n"}">${esc(m[0])}</span>`; at = m.index + m[0].length; } return `<div class="ln"><b>${i + 1}</b>${o + esc(l.slice(at))}</div>`; }).join("");
+const lines = [...$("code").children]; let active = -1, scroll = 0, typed = -1, said = -1;
+
+// ---------- frame ----------
+function draw(time, dt) {
+  if (!shape) return;
+  const t = time % LOOP, ft = Math.min(t, BREAK), age = t - BREAK;
+  if (SAYS) {
+    let i = 0; while (SAYS[i + 1] && SAYS[i + 1][0] <= t) i++;
+    const [at, till, text] = SAYS[i], done = Math.max(0, Math.min(1, (t - at) / (till - at)));
+    const now = Array.from(text.replace("%", Math.floor(done * 100) + "%")).slice(0, Math.max(0, Math.floor((t - at) / .045))).join("");
+    if (now !== typed) { typed = now; $("typed").textContent = now; }
+    if (i !== said) { said = i; try { tg.HapticFeedback.notificationOccurred(i === SAYS.length - 1 ? "success" : "warning"); } catch (x) {} }
+  }
+  const n = SAYS ? typed : Math.min(TITLE.length, Math.floor(Math.max(0, time - .3) / .12)); if (n !== typed) { typed = n; $("typed").textContent = TITLE.slice(0, n).join(""); }
+  const blink = time % 1.06 < .6 ? "1" : "0"; if ($("caret").style.opacity !== blink) $("caret").style.opacity = blink;
+  const line = CLEAN ? active : Math.min(CODE.length - 1, Math.floor(t / (LOOP - 1.5) * CODE.length));
+  if (line !== active) { lines[active]?.classList.remove("on"); lines[line].classList.add("on"); active = line; }
+  if (!CLEAN) { const goal = Math.max(0, Math.min((line - 3.6) * 14.5, CODE.length * 14.5 - 119)); scroll += (goal - scroll) * (1 - Math.exp(-dt * 7)); $("code").style.transform = `translateY(${-scroll.toFixed(2)}px)`; }
+  if (!hand.on) { hand.spin += hand.speed * dt * 26; hand.speed *= Math.exp(-dt * 2.4); hand.spin -= Math.sin(hand.spin) * dt * .5; hand.tilt *= Math.exp(-dt * 1.2); }
+  const g = Math.max(0, Math.min(1, (ft - .5) / 1.1)), b = g - 1, grow = 1 + 2.5 * b * b * b + 1.5 * b * b;   // pops up with a little overshoot
+  gl.disable(gl.BLEND);
+  if (grow > .02) {
+    use(P.shape, shape, { T: ft, grow, soft: +SHAPE.soft || 0, turn: [SHAPE.sway * Math.sin(ft * SHAPE.turn) + (SHAPE.calm ? 0 : (1 - g) * (1 - g) * 4) + hand.spin, hand.tilt + .06 * Math.sin(ft * .9)], span: [cols * cw / R / 2 * 1.12, rows * ch / R / 2 * 1.12] });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shape.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  const cycle = Math.floor(time / LOOP), named = NAME && age > 0; if (named && tied !== cycle) { gather(); tied = cycle; }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shape.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  use(P.blur, blur, { px: [1 / shape.w, 1 / shape.h] }, shape.tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  use(P.glow, null, { area: [x0 / canvas.width, 1 - (y0 + rows * ch) / canvas.height, cols * cw / canvas.width, rows * ch / canvas.height], power: (SHAPE.soft ? .3 : .55) * Math.max(0, 1 - Math.max(0, age) * 1.4), T: time }, blur.tex);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  use(P.letter, null, { cell: [cw, ch], origin: [x0, y0], res: [canvas.width, canvas.height], center: [cx, cy], R, age, named: named ? 1 : 0, nameAge: t - NAME_BREAK, T: time, wind: SHAPE.wind, burst: SHAPE.burst, wavePos: [wave.x, wave.y], waveAge: Math.max(0, clock - wave.at), glyphs: GLYPHS.length, back: SHAPE.back || 0 }, shape.tex);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows * (named ? 2 : 1));
+}
+let timer, last = 0, slow = 0, count = 0;
+addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(layout, 120); });
+function loop(now) {
+  if (gate.wait()) { last = now; requestAnimationFrame(loop); return; }
+  const ms = now - (last || now), step = Math.min(.25, ms / 1000), dt = Math.min(.05, step); last = now; clock += step * SPEED; gate.follow(clock);   // a slow phone skips frames, the time goes on
+  if (ms < 200 && clock > 1) { slow += ms; if (++count === 60) { if (slow / 60 > 20 && SHAPE.heavy && rays > 1) { rays = 1; layout(); } else if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = count = 0; } }   // weak phone: a simpler heavy shape, then fewer pixels
+  if (!window.still) draw(clock, dt); requestAnimationFrame(loop);
+}
+window.seek = t => { window.still = true; draw(t, 1); };       // a single moment, for tests
+function begin() { layout(); window.ready = true; requestAnimationFrame(loop); }
+if (SHAPE.film) {
+  const im = new Image(); im.onerror = begin; im.src = SHAPE.film;
+  im.onload = () => {
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    for (const n of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, n, gl.LINEAR);
+    for (const n of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, n, gl.CLAMP_TO_EDGE);
+    gl.useProgram(P.shape.p); gl.uniform1i(P.shape.u.film, 3); gl.activeTexture(gl.TEXTURE0); begin();
+  };
+} else begin();
+
+if (location.hash.includes("tgWebApp") || location.search.includes("tgWebApp")) {
+  const s = document.createElement("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
+  s.onload = () => { tg = window.Telegram.WebApp; for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor("#000000"), () => tg.setBackgroundColor("#000000"), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {} };
+  document.head.appendChild(s);
+}
+</script>
+</body>
+</html>
