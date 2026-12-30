@@ -43,6 +43,7 @@
 | `moto` | чёрный спортивный мотоцикл: заводится, едет на заднем колесе, приземляется и мчит дальше | https://t.me/fundownbot/letter?startapp=go-moto |
 | `joy` | серый котик смеётся и крутит головой, вокруг поднимаются сердечки | https://t.me/fundownbot/letter?startapp=go-joy |
 | `nap` | полосатый котёнок спит, его накрывают клетчатым одеялом; собран из настоящих кадров | https://t.me/fundownbot/letter?startapp=go-nap |
+| `ribbonfir` | плоская ёлка из изумрудных лент: лента льётся от золотой звезды, вокруг падает снег | https://t.me/fundownbot/letter?startapp=go-ribbonfir |
 
 Во всех текст можно заменить в ссылке: `.../heart/?t=Маша`.
 
