@@ -10,7 +10,7 @@
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c([a-z]+))?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","car","sedan","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","lily","lilystem","lilybunch","higan","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
-if (GO && GO[1] !== "car") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+if (GO && GO[1] !== "sedan") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -311,7 +311,7 @@ const LETTER = SHAPE.letter;       // letter cell on a 360 px wide screen
 const SCALE = 158 * SHAPE.scale; // half of the shape on a 360 px wide screen
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 // Flowers sway, firs turn around
-// Without the building: ?built in a browser, go-car[...]-b[-t...] in Telegram. The letters gather into the finished car
+// Without the building: ?built in a browser, go-sedan[...]-b[-t...] in Telegram. The letters gather into the finished car
 const BUILT = GO ? /^go-sedan(?:-(?!t)[a-z0-9]+)*?-b(?:-t|$)/.test(RAW) : new URLSearchParams(location.search).has("built");
 const READY = BUILT ? 3 : 4.7;     // the last part is in its place, the lamps go on and the wheels start
 const yawAt = t => (Math.PI / 180) * (BUILT ? 125 + 14.7 * (t - 2.6) + 54 * smooth((t - 4.6) / 4) : 125 + 11 * (t - 4.4) + 84 * smooth((t - 6.2) / 3.6));   // the front while it is being built, then around to the back
