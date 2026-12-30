@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>люблю тебя</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..23>][-s<speed, %>][-t<base64url of "title\nword">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..30>][-s<speed, %>][-t<base64url of "title\nword">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
