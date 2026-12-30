@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>I LOVE YOU</title>
 <script>
-// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..40>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..41>][-s<speed, %>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
 if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","car","wordheart","loveyou","peony","flower","cry","mail","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","lily","lilystem","lilybunch","higan","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
@@ -39,7 +39,7 @@ function fullScreen(tg) {
 // Music for any figure: ?music=1, 2 or 4 (which song) in a browser, go-<name>-m1, -m2 or -m4 in Telegram; 0 turns it off where it is usual.
 // A black screen with a button hides everything until it is pressed; then the figure and the song start together.
 // Every round starts the song softly and it fades out before the round ends; a name stays in silence. The fades are in the files: iPhones ignore volume.
-const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|[12][0-9]|3[0-9]|40)$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..40; 3 was taken away, its links stay silent
+const MUSIC = (() => { const m = GO && GO[3] || new URLSearchParams(location.search).get('music'); return m ? (/^([124-9]|[12][0-9]|3[0-9]|4[01])$/.test(m) ? +m : 0) : 0; })();   // 0 none, 1, 2 or 4..41; 3 was taken away, its links stay silent
 if (MUSIC) document.getElementById('hint').hidden = false;
 // wait() tells the page to stand still, follow(clock) keeps the song with its rounds
 function startGate(name, loop, speed) {
