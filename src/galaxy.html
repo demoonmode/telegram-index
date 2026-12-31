@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ты мой космос</title>
+<script>
+// One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..55>][-s<speed, %>][-t<base64url of "title\nword\nname">]
+var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
+var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c[a-z]+)?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
+if (GO && !/*PAGES*/.includes(GO[1])) GO = null;
+if (GO && GO[1] !== "galaxy") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
+</script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-tap-highlight-color:transparent}
+#old{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#cfcbe8;font:300 17px system-ui,sans-serif}
+#old[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><div id="old" hidden>Обнови Telegram, чтобы это увидеть</div>
+<!--START-->
+<script>
+'use strict';
+// A galaxy of phrases. Two arms turn slowly; one of them rises and becomes a heart with volume,
+// the other keeps turning under it. At the end the letters return to the galaxy or gather into a name.
+
+/* ===================== TEXT ===================== */
+const QUERY = new URLSearchParams(location.search), START = GO ? GO[5] || '' : RAW.replace(/^clean-?/, '');
+const SPEED = Math.max(.5, Math.min(3, (GO && GO[4] ? GO[4] / 100 : +QUERY.get('speed')) || 1));
+// Own text: "title\nword\nname". The word makes the heart, the title makes the second arm.
+function ownText() {
+  try {
+    let t = QUERY.get('t');
+    if (!t && START) t = new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(atob(START.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+    const lines = (t || '').split('\n'), clean = (x, max) => Array.from((x || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return [clean(lines[0], 40), clean(QUERY.get('w') ?? lines[1] ?? lines[0], 40), clean(QUERY.get('n') ?? lines[2], 24)];
+  } catch (e) { return ['', '', '']; }
+}
+const [OWN, OWNWORD, NAME] = ownText(), TITLE = OWN || 'ты мой космос', WORD = OWNWORD || 'люблю тебя';
+document.title = TITLE;
+
+/* ===================== TIME, seconds ===================== */
+const RISE = 3.7, READY = 7.4, BREAK = 11.05, NAME_AT = 12.2, NAME_BREAK = 17.8, LOOP = NAME ? 21 : 14.5;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ease = x => { x = clamp(x); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/* ===================== SETUP ===================== */
+const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2', {alpha: false, antialias: false, powerPreference: 'high-performance'});
+if (!gl) { document.getElementById('old').hidden = false; document.getElementById('hint').hidden = true; throw new Error('WebGL2 is needed'); }
+const cut = s => typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter('ru', {granularity: 'grapheme'}).segment(s), x => x.segment) : Array.from(s);
+const FONT = 'Inter,"SF Pro Text",Roboto,"Segoe UI",system-ui,sans-serif', CELL = 96, EM = 60, COLS = 10;
+const GLYPHS = [...new Set([...cut(WORD), ...cut(TITLE), '·'])].filter(c => c !== ' '), LINES = Math.ceil((GLYPHS.length + 1) / COLS);
+const WIDTH = {' ': .30};                                     // of a letter, in its own height
+{
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = COLS * CELL; c.height = LINES * CELL;
+  x.font = `700 ${EM}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+  GLYPHS.forEach((g, i) => { WIDTH[g] = x.measureText(g).width / EM; x.fillText(g, (i % COLS + .5) * CELL, (Math.floor(i / COLS) + .5) * CELL + EM * .34); });
+  const i = GLYPHS.length, cx = (i % COLS + .5) * CELL, cy = (Math.floor(i / COLS) + .5) * CELL, g = x.createRadialGradient(cx, cy, 0, cx, cy, CELL * .4);   // the last picture is a star
+  g.addColorStop(0, '#fff'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(cx - CELL / 2, cy - CELL / 2, CELL, CELL);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const wide = (s, gap = .02) => s.reduce((n, c) => n + WIDTH[c] + gap, 0);
+
+/* ===================== HEART: letters in rows around a body ===================== */
+const outline = Array.from({length: 720}, (_, i) => { const a = i / 720 * Math.PI * 2; return [Math.sin(a) ** 3 * .98, (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16 * .98]; });
+function crossings(y) {                                      // where a level line meets the outline
+  const X = []; for (let i = 0; i < 720; i++) { const [a, b] = outline[i], [c, d] = outline[(i + 1) % 720]; if ((b <= y) !== (d <= y)) X.push(a + (c - a) * (y - b) / (d - b)); }
+  return X.sort((a, b) => a - b);
+}
+const PITCH = .078, TYPE = .083, TOP = .73, TIP = -.985, slots = [], phrase = [...cut(WORD), ' ', '·', ' '];
+let turn = 0;
+for (let y = TOP - .035, row = 0; y > TIP + .02; y -= PITCH, row++) {
+  const X = crossings(y), k = (y - TIP) / (TOP - TIP), deep = .60 * Math.pow(Math.sin(Math.PI * clamp(.06 + k * .80)), .75);
+  for (let i = 0; i + 1 < X.length; i += 2) {
+    const mid = (X[i] + X[i + 1]) / 2, a = (X[i + 1] - X[i]) / 2; if (a < .035) continue;
+    const b = Math.min(deep, a * 1.15), at = q => { const x = mid + a * Math.sin(q), notch = X.length === 2 ? 1 - .20 * Math.exp(-((x / .20) ** 2)) * ease((k - .55) / .3) : 1; return [x, y, b * Math.cos(q) * notch]; };
+    let q = -Math.PI, n = turn; turn += 5;                    // the seam is at the back
+    while (q < Math.PI) {
+      const c = phrase[n++ % phrase.length], [x, , z] = at(q), v = Math.hypot(a * Math.cos(q), b * Math.sin(q)) || .01, step = (WIDTH[c] + .02) * TYPE / v;
+      if (c !== ' ') { const m = q + step / 2, p = at(m), nx = Math.sin(m) / a, nz = Math.cos(m) / b, up = ((k - .52) * 1.15) / Math.max(a, .3), l = Math.hypot(nx, nz, up), inner = X.length > 2 && Math.sin(m) * (mid > 0 ? -1 : 1) > .90; if (!inner) { slots.push({c, i: (n - 1) % phrase.length, p, n: [nx / l, up / l, nz / l], k, word: Math.floor((n - 1) / phrase.length) + row * 1000 + i * 100}); } }
+      q += step;
+    }
+  }
+}
+
+/* ===================== GALAXY: places of the phrases ===================== */
+const items = [], ARMS = 2;
+const place = (() => {                                       // walks along an arm and gives places one after another, then free places between the arms
+  const way = [{r: .30, a: 0}, {r: .30, a: Math.PI}], WIND = 7.4;
+  return (arm, length) => {
+    const w = way[arm]; let r = w.r, size = (.027 + .031 * r) * Math.min(1, Math.sqrt(13 / Math.max(6, length / .6)));
+    if (r < 2.35) { const da = Math.max(.12, size * length * .97 / r); const o = {r, a: w.a - WIND * Math.log(r / .3), size, y: (rnd() - .5) * .03}; const grow = da / WIND; w.r *= Math.exp(grow); return o; }
+    r = .35 + 2.3 * Math.sqrt(rnd()); return {r, a: rnd() * Math.PI * 2, size: (.024 + .016 * r) * Math.min(1, Math.sqrt(13 / Math.max(6, length / .6))), y: (rnd() - .5) * .16, faint: true};
+  };
+})();
+function phraseAt(letters, arm, kind, own) {                 // a phrase keeps its letters together while it turns
+  const all = wide(letters), o = place(arm, all); let x = -all / 2; const r = rnd();
+  for (const [i, c] of letters.entries()) { const w = WIDTH[c] + .02, slot = own && own.find(s => s.i === i); if (c !== ' ' && (!own || slot)) items.push({c, kind, r: o.r, a: o.a, y: o.y, dx: x + w / 2, size: o.size, faint: o.faint ? 1 : 0, rnd: rnd(), word: r, slot}); x += w; }
+}
+{
+  const words = new Map(); for (const s of slots) { if (!words.has(s.word)) words.set(s.word, []); words.get(s.word).push(s); }
+  const order = [...words.values()].map(w => [rnd() - (w.length > cut(WORD).length * .8 ? 1 : 0), w]).sort((a, b) => a[0] - b[0]).map(x => x[1]);   // whole phrases stand in the arm
+  for (const w of order) phraseAt(phrase, 0, 0, w);
+  const title = cut(TITLE), many = Math.min(100, Math.ceil(900 / title.length)); for (let i = 0; i < many; i++) phraseAt(title, 1, 1);
+  for (let i = 0; i < 170; i++) items.push({c: null, kind: 2, r: .1 + 3 * Math.sqrt(rnd()), a: rnd() * 6.2832, y: (rnd() - .5) * .9, dx: 0, size: .018 + .03 * rnd() ** 3, faint: 0, rnd: rnd(), word: rnd()});
+}
+
+/* ===================== NAME: letters of the galaxy gather into it ===================== */
+if (NAME) {
+  const parts = NAME.split(' '), rows = []; const most = Math.max(9, Math.ceil(NAME.length / 2)); for (const p of parts) if (rows.length && (rows[rows.length - 1] + ' ' + p).length <= most) rows[rows.length - 1] += ' ' + p; else rows.push(p);
+  const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true}); c.width = 1200; x.font = `800 200px ${FONT}`;
+  const fit = Math.min(2.1, 1080 / Math.max(...rows.map(r => x.measureText(r).width))); c.height = Math.ceil(240 * fit * rows.length); x.font = `800 ${200 * fit}px ${FONT}`; x.textAlign = 'center'; x.fillStyle = '#fff'; rows.forEach((r, i) => x.fillText(r, 600, (i + .5) * 230 * fit + 70 * fit));
+  const D_ = x.getImageData(0, 0, c.width, c.height).data, high = rows.length * 230 * fit, free = items.filter(o => o.kind < 2), cells = pitch => { const L = []; for (let y = pitch / 2; y < high; y += pitch) for (let u = pitch / 2; u < 1200; u += pitch * .66) if (D_[(Math.floor(y) * 1200 + Math.floor(u)) * 4 + 3] > 110) L.push([(u - 600) / 1200 * 2.3, -(y - high / 2) / 1200 * 2.3]); return L; };
+  let pitch = Math.max(6.5, Math.min(13, 16 * fit)), L = cells(pitch); while (L.length > free.length) L = cells(pitch += .5);
+  L.forEach((p, i) => { free[i].name = [...p, pitch / 1200 * 2.3 * 1.12]; });
+}
+
+/* ===================== GPU ===================== */
+const HEAD = `#version 300 es
+precision highp float;
+uniform float T, rise, heartBeat, elevation, disc, yaw, pitch_, gone, unit;
+uniform vec2 res, middle;
+`;
+const program = (v, f) => {
+  const p = gl.createProgram(); for (const [type, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(type); gl.shaderSource(h, HEAD + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return {p, u};
+};
+const letters = program(`
+layout(location=0) in vec4 orbit;      // radius, angle, place in the phrase, letter height
+layout(location=1) in vec4 heart;      // place on the heart, 1 = belongs to it
+layout(location=2) in vec4 normal_;    // which way the heart looks there, height on it
+layout(location=3) in vec4 name;       // place in the name, letter height (0 = not in it), chance
+layout(location=4) in vec4 more;       // picture, kind, above the disc, chance of the phrase
+layout(location=5) in float faint;
+out vec2 uv; out vec4 tint;
+float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
+void main() {
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) - .5;
+  // in the galaxy
+  float r = orbit.x, a = orbit.y + T * .30, big = orbit.w, on = ease((T - .15 - r * .75 - more.w * .35) / .9);
+  vec3 g = vec3(cos(a) * r, more.z, sin(a) * r) * disc * mix(.55, 1., on);
+  float ce = cos(elevation), se = sin(elevation);
+  g = vec3(g.x, g.y * ce - g.z * se, g.y * se + g.z * ce);
+  vec3 base = vec3(0., mix(0., -1.24, rise), 0.);
+  float lens = 4.6 / (4.6 - g.z), size = big * lens * mix(1., disc, .5);
+  vec2 at = (g.xy + base.xy) * vec2(lens, 1.); at.y = base.y + g.y * lens;
+  at.x += orbit.z * size;
+  float depth = clamp(.62 + g.z * .30, .16, 1.);
+  vec3 rose = vec3(1., .34, .46), gold = vec3(1., .77, .50);
+  vec3 color = more.y < .5 ? rose : more.y < 1.5 ? gold : vec3(.86, .88, 1.);
+  float light = depth * on * mix(1., .26, faint);
+  if (more.y > 1.5) light *= .35 + .45 * (.5 + .5 * sin(T * (1. + 2. * more.w) + more.w * 40.));
+  vec2 right = vec2(1., 0.);
+  // on the heart
+  if (heart.w > .5) {
+    float start = normal_.w * 1.5 + more.w * .9, e = ease((T - ${RISE.toFixed(2)} - start) / 1.5) * (1. - ease((T - ${BREAK.toFixed(2)} - (1. - normal_.w) * .7 - name.w * .35) / 1.2));
+    float c = cos(yaw), s = sin(yaw); vec3 h = heart.xyz * (1. + .045 * heartBeat), n = normal_.xyz;
+    h = vec3(h.x * c + h.z * s, h.y, h.z * c - h.x * s); n = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+    float l = 4.6 / (4.6 - h.z); vec2 place = vec2(h.x * l, h.y * 1.09 + h.z * .06 * (1. - smoothstep(.45, 1., normal_.w))) + vec2(0., .36);   // rows never cross
+    float front = smoothstep(.02, .30, n.z), key = max(dot(n, normalize(vec3(-.45, .55, .75))), 0.);
+    vec3 skin = mix(vec3(.40, .035, .11), vec3(1., .30, .40), smoothstep(.10, .80, key)) + vec3(.75, .62, .52) * pow(key, 9.) * .75 + vec3(.30, .12, .05) * heartBeat * key;
+    float swirl = e * (1. - e) * 4.; vec2 path = mix(at, place, e); path.x += swirl * .34 * sin(more.w * 6.28 + T * 1.6); path.y += swirl * .10 * cos(more.w * 9.);
+    at = path; size = mix(size, ${TYPE.toFixed(3)} * l, e); right = vec2(mix(1., max(n.z / max(length(n.xz), .01), .12), e), 0.);
+    color = mix(color, skin, e); light = mix(light, front, smoothstep(.55, 1., e));
+  }
+  // in the name
+  float quiet = 1. - gone;
+  ${NAME ? `float w = ease((T - ${NAME_AT.toFixed(2)} - name.w * .7) / 1.4) * (1. - ease((T - ${NAME_BREAK.toFixed(2)} - name.w * .6) / 1.3)), all_ = ease((T - ${(NAME_AT - .3).toFixed(2)}) / 1.3) * (1. - ease((T - ${NAME_BREAK.toFixed(2)}) / 1.2));
+  if (name.z > 0.) { float arc = w * (1. - w); at = mix(at, name.xy, w) + arc * .5 * vec2(sin(name.w * 40.), cos(name.w * 31.)); size = mix(size, name.z, w); right = mix(right, vec2(1., 0.), w); light = mix(light, .80 + .20 * sin(T * 1.7 - name.x * 3.), w); color = mix(color, mix(vec3(1., .46, .54), vec3(1., .84, .70), clamp(.5 + name.y * 1.6 + .25 * sin(name.x * 2. - T), 0., 1.)), w); }
+  else light *= 1. - .82 * all_;` : ''}
+  light *= quiet;
+  vec2 p = at + vec2(right.x * q.x, q.y) * size * ${(CELL / EM).toFixed(3)};
+  uv = (vec2(mod(more.x, ${COLS}.), floor(more.x / ${COLS}.)) + vec2(q.x + .5, .5 - q.y)) / vec2(${COLS}., ${LINES}.);
+  tint = vec4(color, light);
+  gl_Position = light < .004 ? vec4(2., 2., 2., 1.) : vec4((middle + p * unit) / res * 2. - 1., 0., 1.);
+}`, `
+in vec2 uv; in vec4 tint; out vec4 color; uniform sampler2D sheet;
+void main() { vec4 t = texture(sheet, uv, -.4); color = vec4(t.rgb * tint.rgb, t.a) * tint.a; }`);
+const air = program(`void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1., 0., 1.); }`, `
+out vec4 color; uniform vec3 lights;                         // the core, the heart, the name
+float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+void main() {
+  vec2 p = (gl_FragCoord.xy - middle) / unit, c = p - vec2(0., mix(0., -1.24, rise)); c.y /= mix(.86, .36, rise);
+  float d = length(c), k = exp(-d * d * 26.) * .85 + exp(-d * 3.4) * .20, h = exp(-dot(p - vec2(0., .36), p - vec2(0., .36)) * 1.7), n = exp(-p.y * p.y * 9. - p.x * p.x * .9);
+  vec3 l = vec3(1., .74, .50) * k * lights.x + vec3(.30, .05, .11) * h * lights.y + vec3(.22, .06, .08) * n * lights.z;
+  color = vec4(l + (noise(gl_FragCoord.xy) - .5) / 255., 1.);
+}`);
+const COUNT = items.length, F = 21, data = new Float32Array(COUNT * F);
+items.forEach((o, i) => {
+  const s = o.slot, n = o.name || [0, 0, 0];
+  data.set([o.r, o.a, o.dx, o.size, ...(s ? [...s.p, 1, ...s.n, s.k] : [0, 0, 0, 0, 0, 0, 1, 0]), ...n, o.rnd, o.c === null ? GLYPHS.length : GLYPHS.indexOf(o.c), o.kind, o.y, o.word, o.faint], i * F);
+});
+const bare = gl.createVertexArray(), mesh = gl.createVertexArray(); gl.bindVertexArray(mesh); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, i < 5 ? 4 : 1, gl.FLOAT, false, F * 4, i * 16); gl.vertexAttribDivisor(i, 1); }
+
+let maxDpr = 3, D = 1, unit = 1, middle = [0, 0];
+function layout() {
+  const w = innerWidth, h = innerHeight; D = Math.min(devicePixelRatio || 1, maxDpr); canvas.width = Math.round(w * D); canvas.height = Math.round(h * D);
+  const top = inset('top'), bottom = inset('bottom'), room = h - top - bottom; unit = Math.min(w / 2.34, room / 3.35) * D; middle = [canvas.width / 2, (bottom + room / 2) * D];
+}
+addEventListener('resize', () => { layout(); if (window.still) draw(window.still); });
+
+/* ===================== FINGER: turns the heart ===================== */
+const hand = {down: false, x: 0, goal: 0, yaw: 0};
+canvas.addEventListener('pointerdown', e => { hand.down = true; hand.x = e.clientX; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+canvas.addEventListener('pointermove', e => { if (hand.down) { hand.goal += (e.clientX - hand.x) * .012; hand.x = e.clientX; } });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { hand.down = false; hand.goal -= Math.round(hand.goal / 6.2832) * 6.2832; hand.yaw -= Math.round(hand.yaw / 6.2832) * 6.2832; });
+
+/* ===================== FRAME ===================== */
+function draw(time) {
+  if (!canvas.width) return; const t = time % LOOP, rise = ease((t - RISE + .3) / 3.2) * (1 - ease((t - BREAK - .5) / 2)), named = NAME ? ease((t - NAME_AT) / 1.3) * (1 - ease((t - NAME_BREAK) / 1.2)) : 0;
+  const pulse = t < READY - .6 || t > BREAK + .3 ? 0 : Math.exp(-(((t - READY) % .95 + .95) % .95) * 5) * ease((t - READY + .6) / .6) * (1 - ease((t - BREAK) / .3)), gone = ease((t - LOOP + 1.5) / 1.3), born = ease((t - .1) / 1.6);
+  const values = {T: t, rise, heartBeat: pulse, elevation: mix(1.16, .37, rise) + .05 * Math.sin(t * .5), disc: mix(1.0, .60, rise), yaw: .46 * Math.sin((t - READY) * .85) + hand.yaw, gone, unit, res: [canvas.width, canvas.height], middle,
+    lights: [born * (1 - gone) * (1 - .85 * named) * mix(1, .62, rise), ease((t - 5.4) / 2) * (1 - ease((t - BREAK) / 1.4)) * (1 + .35 * pulse), named]};
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.BLEND);
+  for (const [prog, vao, n] of [[air, bare, 1], [letters, mesh, COUNT]]) {
+    gl.useProgram(prog.p); for (const k in values) { const at = prog.u[k], v = values[k]; if (at) Array.isArray(v) ? gl[`uniform${v.length}f`](at, ...v) : gl.uniform1f(at, v); }
+    gl.bindVertexArray(vao); if (vao === mesh) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+}
+const gate = startGate(NAME, LOOP, SPEED);
+let clock = 0, last = 0, slow = 0, frames = 0;
+window.still = 0; window.seek = t => { window.still = t || 1e-4; draw(t); };
+function tick(now) {
+  requestAnimationFrame(tick); const ms = now - last; last = now; if (window.still || gate.wait()) return;
+  const dt = Math.min(ms / 1000, .1); if (gate.running) { clock += dt * SPEED; gate.follow(clock); }
+  if (!hand.down) hand.goal *= Math.exp(-dt * 1.2); hand.yaw += (hand.goal - hand.yaw) * (1 - Math.exp(-dt * 9)); draw(clock);
+  if (ms < 200 && clock > 1) { slow += ms; if (++frames === 60) { if (slow / 60 > 20 && D > 1.3) { maxDpr = Math.max(1.3, D * .75); layout(); } slow = frames = 0; } }   // weak phone: fewer pixels
+}
+layout(); draw(0); window.ready = true; requestAnimationFrame(t => { last = t; tick(t); });
+
+let tg = null;
+if (location.hash.includes('tgWebApp') || location.search.includes('tgWebApp')) {
+  const script = document.createElement('script'); script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    tg = window.Telegram && window.Telegram.WebApp; if (!tg) return;
+    for (const f of [() => tg.ready(), () => tg.expand(), () => tg.setHeaderColor('#000000'), () => tg.setBackgroundColor('#000000'), () => tg.disableVerticalSwipes(), () => fullScreen(tg)]) try { f(); } catch (e) {}
+  };
+  document.head.appendChild(script);
+}
+</script>
+</body>
+</html>

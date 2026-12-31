@@ -21,6 +21,7 @@
 | `pizza` | пицца, которую кусают | https://t.me/fundownbot/letter?startapp=go-pizza |
 | `ring` | колечко с бриллиантом «выходи за меня» | https://t.me/fundownbot/letter?startapp=go-ring |
 | `wordheart` | сердце из слов «I love you»: два огонька рисуют контур; окна с кодом нет, надпись в центре | https://t.me/fundownbot/letter?startapp=go-wordheart |
+| `galaxy` | галактика из фраз: одна ветвь поднимается и становится сердцем, вторая кружится под ним; окна с кодом нет | https://t.me/fundownbot/letter?startapp=go-galaxy |
 | `loveyou` | контур сердца из фраз «I LOVE YOU»; окна с кодом нет, надпись в центре по желанию | https://t.me/fundownbot/letter?startapp=go-loveyou |
 | `text` | только свой текст, до 120 символов: большие буквы складываются из маленьких слов; в браузере `?t=текст&w=слова&n=имя&color=ice` | https://t.me/fundownbot/letter?startapp=go-text |
 | `cry` | капсайз: плачущий мальчик из ♡ со своей песней, слёзы капают | https://t.me/fundownbot/letter?startapp=go-cry |
