@@ -164,10 +164,16 @@ vec4 place(vec3 q) {                                        // a finger or a slo
 `;
 function program(vs, fs) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, HEAD + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
-  return {p, u};
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, HEAD + src); gl.compileShader(s); gl.attachShader(p, s); }
+  gl.linkProgram(p);
+  let u;                                                     // asked for at the first use: until then the graphics driver builds all programs at once
+  return { p, get u() { return u || (u = placesOf(p)); } };
+}
+function placesOf(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return u;
 }
 const CORNER = 'vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;', BOX = 1.6;     // the picture of a letter is wider than its size
 const EYE = [[X(411), Y(768)], [X(890), Y(838)]], DROP = [[X(402), Y(866)], [X(894), Y(886)]], v2 = a => `vec2(${a.map(v => v.toFixed(4))})`;

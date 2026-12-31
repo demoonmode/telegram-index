@@ -59,7 +59,14 @@ function startGate(name, loop, speed) {
   hint.querySelector('button').addEventListener('click', async () => {
     if (pressed) return; pressed = true;
     setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
-    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    try {
+      await song.play();
+      if (!window.ready) {                                    // the figure is still being built: the song waits for it
+        song.pause(); while (!window.ready) await new Promise(r => setTimeout(r, 30));
+        song.currentTime = 0; await song.play();
+      }
+      if (gate.running) song.currentTime = now / speed;
+    } catch (e) { silent = true; }
     run();
   });
   document.addEventListener('visibilitychange', () => {

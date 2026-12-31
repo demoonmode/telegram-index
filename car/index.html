@@ -98,7 +98,14 @@ function startGate(name, loop, speed) {
   hint.querySelector('button').addEventListener('click', async () => {
     if (pressed) return; pressed = true;
     setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
-    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    try {
+      await song.play();
+      if (!window.ready) {                                    // the figure is still being built: the song waits for it
+        song.pause(); while (!window.ready) await new Promise(r => setTimeout(r, 30));
+        song.currentTime = 0; await song.play();
+      }
+      if (gate.running) song.currentTime = now / speed;
+    } catch (e) { silent = true; }
     run();
   });
   document.addEventListener('visibilitychange', () => {
@@ -119,16 +126,20 @@ const V = { a: [], b: [], c: [], i: [] };                  // offset + normal, h
 let hue = 0, group = 0, dull = 0, part = null;
 const K = .5, UP = .66;                                    // metres -> units of the page, height of the middle
 function sheet(nu, nv, f, tone = 1) {
-  const n1 = nv + 1, P = [], base = V.c.length / 11, at = (i, j) => P[max(0, min(nu, i)) * n1 + max(0, min(nv, j))];
-  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) P.push(f(i / nu, j / nv));
+  const n1 = nv + 1, P = new Float64Array((nu + 1) * n1 * 3), base = V.c.length / 11, { from, hinge, turn, time } = part, fixed = typeof tone === "number", kind = dull + 2 * hue;
+  const a0 = from[0] * K, a1 = from[1] * K, a2 = from[2] * K, b0 = hinge[0] * K, b1 = (hinge[1] - UP) * K, b2 = hinge[2] * K, c0 = turn[0] / 3.2, c1 = turn[1] / 3.2, c2 = turn[2] / 3.2, at = time / 8;
+  for (let i = 0, o = 0; i <= nu; i++) for (let j = 0; j <= nv; j++, o += 3) { const p = f(i / nu, j / nv); P[o] = p[0]; P[o + 1] = p[1]; P[o + 2] = p[2]; }
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-    let n = [0, 0, 0];
-    for (const a of [i, i ? i - 1 : 1]) { const p = at(a + 1, j), q = at(a - 1, j), r = at(a, j + 1), s = at(a, j - 1), x = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], y = [r[0] - s[0], r[1] - s[1], r[2] - s[2]];
-      n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; const l = sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2); if (l > 1e-12) { n = n.map(v => v / l); break; } }
-    const p = at(i, j), { from, hinge, turn, time } = part;
-    V.a.push(from[0] * K, from[1] * K, from[2] * K, ...n, 0, 0, 0, 0, 0);
-    V.b.push(hinge[0] * K, (hinge[1] - UP) * K, hinge[2] * K, 0, 0, 0, 0, 0, 0, 0, 0);
-    V.c.push(p[0] * K, (p[1] - UP) * K, p[2] * K, turn[0] / 3.2, turn[1] / 3.2, turn[2] / 3.2, max(0, typeof tone === "number" ? tone : tone(i / nu, j / nv)), 0, dull + 2 * hue, group, time / 8);
+    const o = (i * n1 + j) * 3, l = j ? o - 3 : o, r = j < nv ? o + 3 : o; let x = 0, y = 0, z = 0;
+    for (let k = 0, a = i; k < 2; k++, a = i ? i - 1 : 1) {  // at a pole the row next to it helps
+      const u = (min(nu, a + 1) * n1 + j) * 3, w = (max(0, a - 1) * n1 + j) * 3, s = (a - i) * n1 * 3, L = l + s, R = r + s;
+      const ax = P[u] - P[w], ay = P[u + 1] - P[w + 1], az = P[u + 2] - P[w + 2], bx = P[R] - P[L], by = P[R + 1] - P[L + 1], bz = P[R + 2] - P[L + 2];
+      x = ay * bz - az * by; y = az * bx - ax * bz; z = ax * by - ay * bx; const m = sqrt(x * x + y * y + z * z);
+      if (m > 1e-12) { x /= m; y /= m; z /= m; break; }
+    }
+    V.a.push(a0, a1, a2, x, y, z, 0, 0, 0, 0, 0);
+    V.b.push(b0, b1, b2, 0, 0, 0, 0, 0, 0, 0, 0);
+    V.c.push(P[o] * K, (P[o + 1] - UP) * K, P[o + 2] * K, c0, c1, c2, max(0, fixed ? tone : tone(i / nu, j / nv)), 0, kind, group, at);
     if (i < nu && j < nv) { const a = base + i * n1 + j, b = a + n1; V.i.push(a, b, a + 1, a + 1, b, b + 1); }
   }
 }
@@ -137,10 +148,13 @@ const lamp = f => { const was = group; group = 4; f(); group = was; };
 const PACE = .5;                                             // smaller is faster
 const add = (at, from, f, turn = [0, 0, 0], hinge = [0, .6, 0]) => { part = { time: at && 1.35 + (at - 1.5) * PACE, from, turn, hinge }; f(); };
 const sides = f => { for (const s of [-1, 1]) f(s); };
-const tube = (f, r, tone, nu = 20, nv = 8) => { const R = typeof r === "function" ? r : () => r; sheet(nu, nv, (u, v) => {
-  const e = .002, p = f(u), q = f(min(1, u + e)), o = f(max(0, u - e)); let d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; const l = sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) || 1; d = d.map(x => x / l);
-  const h = abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; let a = [d[1] * h[2] - d[2] * h[1], d[2] * h[0] - d[0] * h[2], d[0] * h[1] - d[1] * h[0]]; const m = sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2); a = a.map(x => x / m);
-  const b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]], w = v * TAU, k = R(u); return [0, 1, 2].map(i => p[i] + k * (cos(w) * a[i] + sin(w) * b[i])); }, tone); };
+const tube = (f, r, tone, nu = 20, nv = 8) => { const R = typeof r === "function" ? r : () => r; let was = -1, p, a, b, k; sheet(nu, nv, (u, v) => {
+  if (u !== was) {                                           // the ring is the same for all v
+  p = f(u); const e = .002, q = f(min(1, u + e)), o = f(max(0, u - e)); let d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; const l = sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) || 1; d = d.map(x => x / l);
+  const h = abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; a = [d[1] * h[2] - d[2] * h[1], d[2] * h[0] - d[0] * h[2], d[0] * h[1] - d[1] * h[0]]; const m = sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2); a = a.map(x => x / m);
+  b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]]; k = R(u); was = u;
+  }
+  const w = v * TAU; return [0, 1, 2].map(i => p[i] + k * (cos(w) * a[i] + sin(w) * b[i])); }, tone); };
 const line = (a, b) => u => [0, 1, 2].map(i => mix(a[i], b[i], u));
 // A box with soft edges: n is how square it is
 const box = (c, r, tone = 1, n = .22, k = 20) => sheet(k, k * 2, (u, v) => { const g = (x, e) => sign(x) * pow(abs(x), e), a = (u - .5) * PI, b = v * TAU; return [c[0] + r[0] * g(cos(a), n) * g(cos(b), n), c[1] + r[1] * g(sin(a), n), c[2] + r[2] * g(cos(a), n) * g(sin(b), n)]; }, tone);
@@ -595,18 +609,18 @@ function program(vs, fs) {
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
   }
   ['aA', 'aB', 'aC', 'aN', 'aM', 'aI'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  let u;                                                     // asked for at the first use: until then the graphics driver builds all programs at once
+  return { p, get u() { return u || (u = placesOf(p)); } };
+}
+function placesOf(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
   const u = {};
-  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
-    const n = gl.getActiveUniform(p, i).name.replace('[0]', '');
-    u[n] = gl.getUniformLocation(p, n);
-  }
-  return { p, u };
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return u;
 }
 const P = {
   shape: program(SHAPE_VS, SHAPE_FS), ao: program(QUAD_VS, AO_FS), glyph: program(GLYPH_VS, GLYPH_FS),

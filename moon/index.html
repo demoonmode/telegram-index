@@ -81,7 +81,14 @@ function startGate(name, loop, speed) {
   hint.querySelector('button').addEventListener('click', async () => {
     if (pressed) return; pressed = true;
     setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
-    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    try {
+      await song.play();
+      if (!window.ready) {                                    // the figure is still being built: the song waits for it
+        song.pause(); while (!window.ready) await new Promise(r => setTimeout(r, 30));
+        song.currentTime = 0; await song.play();
+      }
+      if (gate.running) song.currentTime = now / speed;
+    } catch (e) { silent = true; }
     run();
   });
   document.addEventListener('visibilitychange', () => {
@@ -232,11 +239,16 @@ function program(vs, fs) {
   const p = gl.createProgram();
   for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
   }
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
-  return { p, u };
+  gl.linkProgram(p);
+  let u;                                                     // asked for at the first use: until then the graphics driver builds all programs at once
+  return { p, get u() { return u || (u = placesOf(p)); } };
+}
+function placesOf(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return u;
 }
 const P = { shape: program(FULL, SHAPE_FS), letter: program(LETTER_VS, LETTER_FS), blur: program(FULL, BLUR_FS), glow: program(FULL, GLOW_FS) };
 gl.bindVertexArray(gl.createVertexArray());
@@ -399,7 +411,9 @@ function loop(now) {
   if (!window.still) draw(clock, dt); requestAnimationFrame(loop);
 }
 window.seek = t => { window.still = true; draw(t, 1); };       // a single moment, for tests
-function begin() { layout(); window.ready = true; requestAnimationFrame(loop); }
+const side = gl.getExtension("KHR_parallel_shader_compile");     // a heavy shape is built for seconds: the page stays alive meanwhile
+const built = () => !side || Object.values(P).every(x => gl.getProgramParameter(x.p, side.COMPLETION_STATUS_KHR));
+function begin() { if (!built()) { setTimeout(begin, 15); return; } layout(); window.ready = true; requestAnimationFrame(loop); }
 if (SHAPE.film) {
   const im = new Image(); im.onerror = begin; im.src = SHAPE.film;
   im.onload = () => {

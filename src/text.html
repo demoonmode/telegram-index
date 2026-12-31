@@ -98,11 +98,17 @@ in vec2 uv; uniform sampler2D one, two; uniform vec2 power; uniform float T; out
 void main() { vec2 q = vec2(uv.x, 1. - uv.y); vec3 c = texture(one, q).rgb * power.x + texture(two, q).rgb * power.y;
   o = vec4(max(c + (c.r + c.g + c.b > .002 ? (fract(sin(dot(gl_FragCoord.xy + fract(T), vec2(127.1, 311.7))) * 43758.5453) - .5) / 170. : 0.), 0.), 1.); }`;
 function program(vs, fs) {
-  const p = gl.createProgram(), u = {};
-  for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); }
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
-  return { p, u };
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s); }
+  gl.linkProgram(p);
+  let u;                                                     // asked for at the first use: until then the graphics driver builds all programs at once
+  return { p, get u() { return u || (u = placesOf(p)); } };
+}
+function placesOf(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return u;
 }
 const LETTERS = program(VS, FS), GLOW = program(GVS, GFS), vao = gl.createVertexArray(), empty = gl.createVertexArray(), bufs = [0, 1, 2, 3].map(() => gl.createBuffer());
 gl.bindVertexArray(vao); bufs.forEach((b, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, 1); });

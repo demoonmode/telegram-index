@@ -60,7 +60,14 @@ function startGate(name, loop, speed) {
   hint.querySelector('button').addEventListener('click', async () => {
     if (pressed) return; pressed = true;
     setTimeout(run, 2500);                                    // a slow network: do not wait for the song any longer
-    try { await song.play(); if (gate.running) song.currentTime = now / speed; } catch (e) { silent = true; }
+    try {
+      await song.play();
+      if (!window.ready) {                                    // the figure is still being built: the song waits for it
+        song.pause(); while (!window.ready) await new Promise(r => setTimeout(r, 30));
+        song.currentTime = 0; await song.play();
+      }
+      if (gate.running) song.currentTime = now / speed;
+    } catch (e) { silent = true; }
     run();
   });
   document.addEventListener('visibilitychange', () => {
@@ -224,14 +231,17 @@ function program(vs, fs) {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const o = gl.createShader(t); gl.shaderSource(o, HEAD + s); gl.compileShader(o);
-    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) + s);
     gl.attachShader(p, o);
   }
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a.replace('[0]', '')] = gl.getUniformLocation(p, a); }
-  return {p, u};
+  let u;                                                     // asked for at the first use: until then the graphics driver builds all programs at once
+  return { p, get u() { return u || (u = placesOf(p)); } };
+}
+function placesOf(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return u;
 }
 
 // Paper, ribbon, leaves and the body of the butterfly
