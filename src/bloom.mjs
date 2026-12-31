@@ -187,6 +187,28 @@ def crocus(screen, foot, top, t):
     for i, (foot, top) in enumerate(FLOWERS):
         crocus(screen, foot, top, t - 0.5 * i)
     screen.comb(grass, part="leaf")`, "spring") },
+  sakura: { title: "для тебя", word: "моя весна", move: { breath: 1 }, code: code("turn, noise, palette", `def petal(i, u, v, opened):
+    angle = i * math.tau / 5
+    wide = 0.36 * math.sin(math.pi / 2 * min(1, u / 0.72)) ** 1.5
+    notch = 1 - 0.24 * math.exp(-22 * v * v)        # a small cut at the tip
+    lean = mix(0.6 - 0.9 * u, 1.0 + 0.4 * u, opened)
+    return turn(angle, wide * v, math.sin(lean) * u * notch, u)
+
+def cherry(screen, at, size, t):
+    opened = ease((t - 1.2) / 7)                    # out of a bud
+    for i in range(5):
+        screen.sheet(petal, i, opened, at=at, size=size, part="petal")
+    for i in range(9):
+        screen.tube(stamen, i, opened, at=at, size=size, part="stamen")
+
+def falling(i, t):
+    x, speed, z = noise(i, 3)
+    return x + 0.07 * math.sin(t + i), 1.6 - 3.2 * ((t * speed + x) % 1), z`, `    for branch in (MAIN, LEFT, RIGHT):
+        screen.tube(branch, part="wood")
+    for i, (at, size) in enumerate(FLOWERS):
+        cherry(screen, at, size, t - 0.5 * i)
+    for i in range(11):
+        screen.sheet(blade, falling(i, t), part="petal")`, "spring") },
   rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
     for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
         leaf(screen, stem, k, side)
