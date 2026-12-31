@@ -209,6 +209,25 @@ def falling(i, t):
         cherry(screen, at, size, t - 0.5 * i)
     for i in range(11):
         screen.sheet(blade, falling(i, t), part="petal")`, "spring") },
+  gypso: { title: "для тебя", word: "нежность", move: { breath: 1 }, code: code("turn, palette", `def puff(u, v, opened):
+    angle = v * math.tau
+    frill = abs(math.cos(3 * angle)) ** 0.55        # a wavy edge
+    r = math.sin(1.7 * u) * mix(1, 0.83 + 0.26 * frill, u * u * opened)
+    return turn(angle, 0, r, 0.5 * math.cos(1.7 * u))
+
+def paper(u, v):
+    angle = v * math.tau
+    fold = 0.5 + 0.5 * math.cos(8 * angle)
+    r = mix(0.15, 0.78, u ** 0.9) * (1 + 0.07 * fold * u)
+    return turn(angle, 0, r, u * (0.9 - 0.24 * max(0, math.cos(angle))))
+
+def flower(screen, stem, at, size, t):
+    opened = ease((t - 1.2) / 6.6)                  # from the middle to the edge
+    screen.tube(line, stem, at, part="stem")
+    screen.sheet(puff, opened, at=at, size=size * mix(0.32, 1, opened), part="petal")`, `    for i, (stem, at, size) in enumerate(CLOUD):
+        flower(screen, stem, at, size, t - 0.05 * i)
+    screen.sheet(paper, at=KNOT, part="paper")
+    screen.bow(KNOT, size=0.6, part="bow")`, "you.smile") },
   rose: { title: "для тебя", word: "люблю тебя", move: { breath: 1 }, code: code("turn, palette", rose, `    screen.tube(stem, part="stem")
     for k, side in ((0.18, -1), (0.34, 1), (0.50, -1)):
         leaf(screen, stem, k, side)

@@ -43,6 +43,7 @@
 | `ribbonvalley` | ландыш из светящихся лент, рисуется на глазах | https://t.me/fundownbot/letter?startapp=go-ribbonvalley |
 | `crocus` | крокусы пробиваются из-под снега и раскрываются | https://t.me/fundownbot/letter?startapp=go-crocus |
 | `sakura` | ветка сакуры распускается, вокруг падают лепестки | https://t.me/fundownbot/letter?startapp=go-sakura |
+| `gypso` | облако гипсофилы в бумаге с атласным бантом | https://t.me/fundownbot/letter?startapp=go-gypso |
 | `rose` | роза «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rose |
 | `rosedome` | роза под куполом «люблю тебя» | https://t.me/fundownbot/letter?startapp=go-rosedome |
 | `firsnow` | ёлка в снегу «зимняя сказка» | https://t.me/fundownbot/letter?startapp=go-firsnow |

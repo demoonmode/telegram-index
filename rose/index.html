@@ -9,7 +9,7 @@
 // One Telegram app can open any page: startapp=go-<name>[-clean][-m<music: 0, 1, 2 or 4..56>][-s<speed, %>][-c<color>][-t<base64url of "title\nword\nname">]
 var RAW = new URLSearchParams(location.search).get("tgWebAppStartParam") || new URLSearchParams(location.hash.slice(1)).get("tgWebAppStartParam") || "";
 var GO = /^go-([a-z]+)(-clean)?(?:-m([0-9]{1,2}))?(?:-s(\d{2,3}))?(?:-c([a-z]+))?(?:-b)?(?:-t([A-Za-z0-9_-]+))?$/.exec(RAW);
-if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","ribbonvalley","car","sedan","wordheart","galaxy","helix","loveyou","peony","flower","cry","mail","text","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","paw","pubg","lily","lilystem","lilybunch","higan","valley","valleybunch","crocus","sakura","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
+if (GO && !["heart","fuck","bouquet","ribbon","ribbonfir","ribbonvalley","car","sedan","wordheart","galaxy","helix","loveyou","peony","flower","cry","mail","text","cat","skull","poop","letter","bear","moon","butterfly","forever","kiss","duck","pizza","ring","bottle","bueno","dota","moto","joy","nap","paw","pubg","lily","lilystem","lilybunch","higan","valley","valleybunch","crocus","sakura","gypso","rose","rosebud","rosedome","fir","firsnow","ball","globe"].includes(GO[1])) GO = null;
 if (GO && GO[1] !== "rose") { document.documentElement.style.display = "none"; location.replace("../" + GO[1] + "/index.html" + location.search + location.hash); }
 </script>
 <style>
@@ -410,6 +410,49 @@ function sakura(m) {
   for (let i = 0; i < 11; i++) { const a = rr(0, TAU), z = rr(.65, 1); m.flying(2, [rr(-1.05, 1.05), 0, rr(.0, .6)], [rnd(), rr(.1, .8), rnd()], () => { const f = frame([0, 0, 0], [sin(a) * .7, cos(a) * .5, .75], a * 2, .24 * z); m.sheet(12, 12, (u, v) => { v = v * 2 - 1; const e = 1 - .30 * pow(abs(v), 3.2) - .24 * exp(-v * v * 22), w = .40 * (.15 + .85 * sin(PI / 2 * sat(u / .66))); return f([v * w, u * e - .5, .35 * v * v * w + .3 * (u - .5) * (u - .5)]); }, (u, v) => mix(1.3, 2.1, u)); }); }
 }
 
+// ---------- gypsophila ----------
+// One small double flower: a soft white dome with a deeply frilled edge; petals are only drawn by light, so the letters stay bright
+function puff(m, o, dir, size, roll = 0, bright = 1, n = 6) {
+  const Q = m.q, s = size * mix(.32, 1, Q), at = frame(o, norm(dir), roll, s), k = rr(0, 6);
+  m.sheet(12, 48, (u, v) => { const w = v * TAU, lobe = pow(abs(cos(w * n / 2)), .55), edge = 1 + Q * (.26 * lobe - .17 + .05 * sin(w * 2 + k)), r = sin(u * PI * .54) * mix(1, edge, u * u), z = cos(u * PI * .54) * .5 + .08 * Q * lobe * u * u; return at([r * cos(w), r * sin(w), z]); },
+    (u, v) => { const w = v * TAU, line = pow(abs(sin(w * n / 2)), 10) * step(.45, .8, u), heart = exp(-u * u * 40); return bright * (mix(2.2, 2.8, step(.1, .5, u)) - .8 * line - .55 * step(.9, 1, u) - .5 * heart); }, 0, 1);
+}
+// Pleated paper round the stems, open in front like a collar, with a short skirt under the ribbon
+function wrap(m, knot) {
+  const Q = m.q, N = 8, fold = w => pow(.5 + .5 * cos(w * N + .5), .8);
+  m.as(4, () => {
+    m.sheet(26, 128, (u, v) => { const w = (v - .5) * TAU, front = pow(sat(cos(w)), 1.4), side = abs(sin(w)), top = .90 - .24 * front + .06 * side + .05 * cos(w * N + .5), r = mix(.15, .76 + .04 * side, pow(u, .9)) * (1 + .07 * fold(w) * u) * mix(.86, 1, Q); return [knot[0] + r * sin(w), knot[1] + top * u, knot[2] + r * cos(w) * .78]; },
+      (u, v) => { const w = (v - .5) * TAU; return mix(1.45, 2.30, fold(w)) + .45 * step(.90, 1, u) - .4 * step(.20, 0, u) - (cos(w) < 0 ? .7 : 0); }, 0, 1);
+    m.sheet(14, 112, (u, v) => { const w = v * TAU, r = mix(.15, .42, pow(u, .8)) * (1 + .14 * fold(w) * u); return [knot[0] + r * sin(w), knot[1] - (.42 + .06 * cos(w * N + .5)) * u, knot[2] + r * cos(w) * .7]; }, (u, v) => mix(1.35, 2.15, fold(v * TAU)) + .45 * step(.88, 1, u), 0, 1);
+  });
+}
+// A satin bow: two full loops with a dark hollow, two tails with a cut end
+function satin(m, c, s) { m.pop(c, .40, () => m.as(3, () => {
+  const shine = (u, v) => 1.70 + .75 * pow(abs(sin(v * PI * 2 + .9)), 5) * (1 - .4 * u) + .55 * step(.86, 1, abs(v * 2 - 1));
+  for (const k of [-1, 1]) {
+    m.sheet(30, 14, (u, v) => { v = v * 2 - 1; const w = .10 + .11 * u, cut = u > .96 ? .16 * (1 - abs(v)) : 0; return [c[0] + s * (k * (.10 + .56 * u + .05 * sin(u * 7)) + v * w), c[1] + s * (-.08 - 1.02 * u + cut + k * v * w * .35), c[2] + s * (.03 * sin(u * 8 + v) - .02)]; }, shine);
+    const f = (u, v) => { v = v * 2 - 1; const h = .08 + .36 * pow(sin(PI * mix(.02, .80, u)), 1.1); return [c[0] + s * k * (.05 + .86 * u * (1 - .10 * v * v)), c[1] + s * (.20 * sin(u * 2.4) + v * h), c[2] + s * (.06 + .26 * sqrt(max(0, 1 - v * v)) * sin(PI * mix(.08, .97, u)))]; };
+    m.sheet(30, 26, f, shine); const p = f(.80, .5); m.sheet(12, 14, (u, v) => { const a = v * TAU; return [p[0] + s * k * .05 * cos(a) * u, p[1] + s * .19 * sin(a) * u, p[2] + s * (.05 - .02 * u)]; }, .35);
+  }
+  m.ball([c[0], c[1], c[2] + s * .14], [s * .13, s * .16, s * .12], 1.9, 14); })); }
+function gypsophila(m) {
+  const knot = [.0, -1.02, 0], F = [], C = [0, .56], RX = .98, RY = .84;
+  const inside = (x, y) => y > -.20 + .26 * x * x;           // not under the paper
+  for (let i = 0; i < 40; i++) { let best = null, far = -1; for (let k = 0; k < 110; k++) { const a = rnd() * TAU, r = sqrt(rnd()), x = C[0] + RX * r * cos(a), y = C[1] + RY * r * sin(a); if (!inside(x, y)) continue; let d = 9; for (const f of F) d = min(d, hypot(f[0] - x, f[1] - y) - (f[3] ? 0 : .05)); if (d > far) { far = d; best = [x, y, r, i > 27]; } } F.push(best); }
+  const main = [-.62, -.40, -.2, 0, .2, .40, .62].map(a => bez(knot, add(knot, [a * .25, .5, 0]), [a * .85, .05, .02], [a * 1.25, .95 - .5 * a * a, .02])), green = (f, r, n = 18) => m.as(1, () => m.tube(f, r, u => mix(1.7, 1.4, u), n, 5));
+  for (const b of main) green(b, u => mix(.020, .010, u), 26);
+  for (const [x, y, r, small] of F) {
+    const z = .50 * sqrt(max(0, 1 - r * r)) + rr(-.05, .05) - (small ? .26 : 0), o = [x, y, z], d = [x * .7, (y - C[1]) * .7 + .12, 1], size = small ? rr(.074, .092) : mix(.144, .124, r) * rr(.90, 1.10);
+    let from = main[3](.3), near = 9; for (const b of main) for (let u = .3; u < .8; u += .05) { const q = b(u), l = hypot(q[0] - x, q[1] - y + .30); if (l < near) { near = l; from = q; } }
+    m.d = .05 + .42 * r * rr(.7, 1) + (small ? .06 : 0); puff(m, o, d, size, rnd() * 6, small ? .80 : 1, small ? 5 : 5 + floor(rnd() * 3)); m.d = 0;
+    green(bez(from, lerp3(from, o, .35), add(o, [-x * .10, -.16, -.10]), add(o, norm(d), -.02)), .011, 14);
+  }
+  for (let i = 0; i < 15; i++) { const a = .02 + (PI - .04) * (i + rr(.2, .8)) / 15, k = rr(1.06, 1.15), p = [C[0] + RX * k * cos(a), C[1] + RY * k * sin(a), rr(-.1, .2)], q = [C[0] + RX * .72 * cos(a), C[1] + RY * .72 * sin(a), .0]; green(bez(q, lerp3(q, p, .4), add(p, [0, -.08, 0]), p), .011, 10); m.as(2, () => m.ball(p, [.044, .054, .044], 2.2, 8)); }
+  wrap(m, knot); satin(m, add(knot, [0, .02, .24]), .60);
+  // a few tiny petals in the air
+  for (let i = 0; i < 9; i++) { const a = rr(0, TAU); m.flying(2, [rr(-1.05, 1.05), 0, rr(.1, .6)], [rnd(), rr(.1, .6), rnd()], () => { const f = frame([0, 0, 0], [sin(a) * .6, cos(a) * .4, .8], a * 2, .085); m.sheet(6, 8, (u, v) => { v = v * 2 - 1; return f([v * .42 * sin(PI * mix(.12, .85, u)), u - .5, .25 * v * v]); }, 2.2, 0, 1); }); }
+}
+
 // ---------- the shapes ----------
 const build = f => () => { const out = [0, .5, 1].map(q => { seed = 7; const m = new Mesh(q); f(m); return m; }); if (out.some(m => m.v.length !== out[2].v.length)) throw new Error("the three states differ"); return { shut: out[0].v, half: out[1].v, open: out[2].v, i: out[2].i }; };
 return {
@@ -443,6 +486,8 @@ return {
   crocus: { family: "crocus", tall: 1.5, letter: [2.8, 4.3], sway: .30, turn: .55, pitch: .14, white: .8, body: .6, bloom: [1.2, 7.4], build: build(crocuses) },
   // a branch of sakura: the buds open one after another, petals fall. Hue 3 is the buds, hue 4 the stalks
   sakura: { family: "sakura", tall: 1.55, scale: .97, letter: [4.7, 7.2], sway: .28, turn: .55, pitch: .03, white: .80, body: .28, snow: [1, 1.05, 1.6, 0], bloom: [1.2, 7.0], build: build(sakura) },
+  // a cloud of gypsophila in paper with a satin bow; the flowers open from the middle to the edge. Hue 2 is the middle of a flower, hue 3 the bow, hue 4 the paper
+  gypso: { family: "gypso", tall: 1.55, scale: .94, snow: [1, 1.05, 1.6, 0], letter: [4.6, 7.0], sway: .34, turn: .6, pitch: .04, white: .35, body: .24, bloom: [1.2, 6.6], build: build(gypsophila) },
   // the classic long rose
   rose: { family: "rose", tall: 1.6, letter: [2.1, 3.2], sway: .5, turn: .7, build: build(m => {
     const c = [0, .66, -.1], d = norm([.05, .62, .8]), stem = bez([-.12, -1.65, 0], [.16, -.9, 0], [-.12, -.1, -.1], add(c, d, .02)), g = mix(.55, 1, m.q); stalk(m, stem, .03, 50); const at = frame(c, d, .3, 1.42); rose(m, at, { n: 24, open: .78 }); sepals(m, at, .03, .5);
@@ -498,7 +543,7 @@ const yawAt = t => SHAPE.sway * Math.sin(t * SHAPE.turn - .9) + SHAPE.spin * t;
 const PALETTES = (() => {
   const P = [1, .1, .55], winter = [[.08, .74, .28], [.6, .32, .15], [1, .74, .18], [1, .1, .16], [.55, .78, 1]];
   return {
-    live: { lily: [[1, .22, .5], [.16, .72, .26], [1, .62, .1], [1, .2, .42], [.4, .72, 1]], rose: [[1, .05, .1], [.14, .66, .24], [1, .7, .2], [.86, .5, .2], [.5, .78, 1]], tree: winter, ball: winter, valley: [[1, .97, .95], [.10, .50, .14], [1, .74, .25], [.42, .82, .22], [1, .42, .62]], crocus: [[.50, .20, 1], [.14, .62, .20], [1, .50, .04], [.66, .52, .98], [.62, .80, 1]], sakura: [[1, .36, .60], [.74, .42, .28], [1, .76, .34], [1, .10, .38], [.52, .60, .20]], higan: [[1, .015, .03], [.62, .01, .025], [1, .05, .04], [1, .02, .05], [1, .1, .1]] },
+    live: { lily: [[1, .22, .5], [.16, .72, .26], [1, .62, .1], [1, .2, .42], [.4, .72, 1]], rose: [[1, .05, .1], [.14, .66, .24], [1, .7, .2], [.86, .5, .2], [.5, .78, 1]], tree: winter, ball: winter, valley: [[1, .97, .95], [.10, .50, .14], [1, .74, .25], [.42, .82, .22], [1, .42, .62]], crocus: [[.50, .20, 1], [.14, .62, .20], [1, .50, .04], [.66, .52, .98], [.62, .80, 1]], sakura: [[1, .36, .60], [.74, .42, .28], [1, .76, .34], [1, .10, .38], [.52, .60, .20]], gypso: [[1, .90, .94], [.26, .72, .30], [.86, 1, .74], [1, .14, .40], [1, .56, .64]], higan: [[1, .015, .03], [.62, .01, .025], [1, .05, .04], [1, .02, .05], [1, .1, .1]] },
     pink: { all: [P, P, P, P, P] },
     red: { all: [[1, .06, .09], [.8, .04, .08], [1, .3, .16], [1, .1, .12], [1, .3, .3]] },
     violet: { all: [[.62, .2, 1], [.36, .2, .95], [1, .42, .95], [.95, .24, .8], [.6, .5, 1]] },
