@@ -15,7 +15,7 @@ import pubg from "./pubg.mjs";
 let drafts = {}; try { drafts = (await import("./drafts.mjs")).default; } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }   // local only
 const shapes = { ...bright, ...quiet, bottle, bueno, dota, moto, joy, nap, paw, pubg, ...drafts };
 const here = new URL(".", import.meta.url), engine = readFileSync(new URL("engine.html", here), "utf8");
-const own = ["heart", "fuck", "bouquet", "ribbon", "ribbonfir", "ribbonvalley", "car", "sedan", "wordheart", "galaxy", "loveyou", "peony", "flower", "cry", "mail", "text"];   // pages with an engine of their own: src/<name>.html
+const own = ["heart", "fuck", "bouquet", "ribbon", "ribbonfir", "ribbonvalley", "car", "sedan", "wordheart", "galaxy", "helix", "loveyou", "peony", "flower", "cry", "mail", "text"];   // pages with an engine of their own: src/<name>.html
 const start = name => readFileSync(new URL("start.html", here), "utf8").replace("/*MUSIC*/0", () => ({ bouquet: "1", cry: "11", dota: "16" })[name] ?? "0");   // these have a song of their own
 const PAGES = JSON.stringify([...own, ...Object.keys({ ...bright, ...quiet, bottle, bueno, dota, moto, joy, nap, paw, pubg, ...bloom })]);
 for (const name of own) mkdirSync(new URL(`../${name}/`, here), { recursive: true }), writeFileSync(new URL(`../${name}/index.html`, here), readFileSync(new URL(`${name}.html`, here), "utf8").replace("<!--START-->", () => start(name)).replace("/*PAGES*/", () => PAGES));
